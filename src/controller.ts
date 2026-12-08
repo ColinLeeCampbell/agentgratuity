@@ -1,0 +1,496 @@
+import { randomUUID } from "node:crypto";
+import {
+  AuthorizedBudget,
+  type BudgetModel,
+  estimateTextTokens,
+  inputAllowance,
+  planReview,
+} from "./core/budget.ts";
+import { type GratuityAmount, calculateGratuity, parseCustomGratuity } from "./core/gratuity.ts";
+import { GratuityFlow, type TaskRegistry } from "./core/lifecycle.ts";
+import {
+  NO_PERKS,
+  type PerkGrant,
+  type PerkQuote,
+  type PerkTier,
+  effectivePercent,
+  tierFor,
+} from "./core/perks.ts";
+import type {
+  CompletedTask,
+  GratuityConfig,
+  GratuityReceipt,
+  GratuitySelection,
+  NormalizedUsage,
+} from "./core/types.ts";
+import { basisTokens } from "./core/usage.ts";
+import { type TranscriptItem, buildReviewContext } from "./review/context.ts";
+import { INSIDER_OPENERS, type Random, declineReaction, pick, tipReaction } from "./reactions/lines.ts";
+import { insiderTipSystemPrompt } from "./review/prompts.ts";
+import { type InferencePort, type ReviewOutcome, runReview } from "./review/reviewer.ts";
+
+/** One preset button on the tip screen. */
+export interface TipOption {
+  percent: number;
+  amount: GratuityAmount;
+  /** Upper-bound cost for this option, when prices are known and a plan fits. */
+  estimatedMaxCostUsd?: number;
+  /** False when the budget cannot fund an insider tip (shown disabled). */
+  feasible: boolean;
+  /** Perks this amount unlocks. */
+  tier: PerkTier;
+}
+
+export interface TipOffer {
+  task: CompletedTask;
+  basis: GratuityConfig["gratuityBasis"];
+  basisTokens: number;
+  options: TipOption[];
+  defaultIndex: number;
+  provider: string;
+  model: string;
+  /** True when prices are unknown, so the UI must warn that charges may apply. */
+  costUnknown: boolean;
+  showEstimatedCost: boolean;
+  /** Which perks are available on this model right now. */
+  perks: PerkQuote;
+}
+
+export interface ConfirmationSummary {
+  percentage?: number;
+  amount: GratuityAmount;
+  provider: string;
+  model: string;
+  outputCap: number;
+  estimatedInputTokens: number;
+  estimatedMaxCostUsd?: number;
+  contextTruncated: boolean;
+  tier: PerkTier;
+  perks: PerkQuote;
+}
+
+/** How a receipt is presented: the agent's reaction and the insider-tip opener. */
+export interface ReceiptPresentation {
+  reaction?: string;
+  opener?: string;
+}
+
+/** What the user did on the tip screen. "custom" asks the UI port for text next. */
+export type TipChoice = { kind: "preset"; index: number } | { kind: "custom" } | { kind: "none" };
+
+export interface GratuityUI {
+  chooseTip(offer: TipOffer): Promise<TipChoice>;
+  /** Ask for a custom amount; undefined when dismissed. */
+  promptCustom(offer: TipOffer, error?: string): Promise<string | undefined>;
+  confirm(summary: ConfirmationSummary): Promise<boolean>;
+  /** Run cancellable work while showing progress. The signal aborts when the user cancels. */
+  withProgress<T>(message: string, work: (signal: AbortSignal) => Promise<T>): Promise<T>;
+  showReceipt(
+    receipt: GratuityReceipt,
+    outcome: ReviewOutcome | undefined,
+    presentation: ReceiptPresentation,
+  ): void;
+  notify(message: string, level: "info" | "warning" | "error"): void;
+}
+
+export type ReviewTarget =
+  | {
+      ok: true;
+      provider: string;
+      model: string;
+      budgetModel: BudgetModel;
+      port: InferencePort;
+    }
+  | { ok: false; reason: string };
+
+export interface ControllerDeps {
+  config(): GratuityConfig;
+  registry: TaskRegistry;
+  ui: GratuityUI;
+  resolveTarget(): ReviewTarget;
+  /** Transcript items for a completed task (selected and bounded later). */
+  transcript(task: CompletedTask): TranscriptItem[];
+  persist: {
+    /** Append to the local JSONL store (only called when persistReceipts is on). */
+    receipt(receipt: GratuityReceipt): Promise<void>;
+    /** Record the receipt in the harness session (TUI transcript, duplicate-spend memory). */
+    session(
+      receipt: GratuityReceipt,
+      outcome: ReviewOutcome | undefined,
+      presentation: ReceiptPresentation,
+    ): void;
+    /** Report the review's actual usage to the harness's own accounting. */
+    usage?(provider: string, model: string, usage: NormalizedUsage, raw: unknown): void;
+  };
+  /** Perks a gratuity can buy beyond the insider tip. Omitted: no perks. */
+  perks?: PerkPort;
+  random?: Random;
+  now?(): Date;
+}
+
+/** Harness-specific perks. Quoting is free; granting changes harness behaviour. */
+export interface PerkPort {
+  quote(): PerkQuote;
+  /** Grant the perks in `tier`. Re-checks availability; returns what was actually granted. */
+  grant(tier: PerkTier): PerkGrant;
+}
+
+const MAX_CUSTOM_ATTEMPTS = 3;
+
+export function formatUsd(value: number): string {
+  if (value === 0) return "$0.00";
+  if (value < 0.01) return `<$0.01`;
+  return `$${value.toFixed(2)}`;
+}
+
+/**
+ * Orchestrates one gratuity: offer -> selection -> confirmation -> one bounded insider-tip
+ * request -> perks -> receipt. No inference happens anywhere except inside runReview(), which
+ * only runs after explicit approval. Perks are granted only after the insider tip completes.
+ */
+export class GratuityController {
+  readonly flow = new GratuityFlow();
+  private readonly deps: ControllerDeps;
+  /** Consecutive gratuities / declines, for reactions. */
+  private tipStreak = 0;
+  private declineStreak = 0;
+
+  constructor(deps: ControllerDeps) {
+    this.deps = deps;
+  }
+
+  /** Whether a task qualifies for an automatic prompt under the current configuration. */
+  autoPromptEligible(task: CompletedTask): { ok: true } | { ok: false; reason: string } {
+    const config = this.deps.config();
+    if (!config.enabled) return { ok: false, reason: "disabled" };
+    if (!config.autoPrompt) return { ok: false, reason: "auto-prompt-off" };
+    if (!task.userOriginated) return { ok: false, reason: "not-user-originated" };
+    if (task.failed && !config.promptOnFailure) return { ok: false, reason: "task-failed" };
+    if (basisTokens(task.usage, config.gratuityBasis) < config.minTaskTokens)
+      return { ok: false, reason: "below-minimum" };
+    if (this.flow.busy) return { ok: false, reason: "busy" };
+    return { ok: true };
+  }
+
+  /**
+   * Run the full gratuity flow for a task. `trigger: "manual"` explains refusals to the user;
+   * "auto" stays silent. Resolves with the receipt, or undefined when nothing was offered.
+   */
+  async offer(task: CompletedTask, trigger: "auto" | "manual"): Promise<GratuityReceipt | undefined> {
+    const { ui, registry } = this.deps;
+    const config = this.deps.config();
+    const say = (msg: string, level: "info" | "warning" | "error" = "info") => {
+      if (trigger === "manual") ui.notify(msg, level);
+    };
+
+    if (this.flow.busy) {
+      say("A gratuity is already in progress.", "warning");
+      return undefined;
+    }
+    if (registry.status(task.taskId) === "spent") {
+      say("This task has already received a gratuity. Generosity has limits.", "warning");
+      return undefined;
+    }
+    const target = this.deps.resolveTarget();
+    if (!target.ok) {
+      say(`Gratuity unavailable: ${target.reason}`, "warning");
+      return undefined;
+    }
+    const basis = basisTokens(task.usage, config.gratuityBasis);
+    if (basis <= 0) {
+      say("No token usage was reported for this task, so there is nothing to base a gratuity on.", "warning");
+      return undefined;
+    }
+
+    this.flow.transition("AWAITING_GRATUITY");
+    try {
+      const transcript = this.deps.transcript(task);
+      const offer = this.buildOffer(task, target, transcript, config, basis);
+      const selection = await this.select(offer);
+      if (selection.kind === "none") return await this.decline(task, target, config, basis);
+
+      const amount = calculateGratuity(basis, selection, config);
+      if (!amount) return await this.decline(task, target, config, basis);
+      const tier = tierFor(effectivePercent(amount.requestedTokens, basis, amount.percentage), config.perks);
+
+      const prepared = this.prepare(amount.requestedTokens, transcript, target.budgetModel, tier);
+      if (!prepared.ok) {
+        ui.notify(`Gratuity not processed: ${prepared.detail} No tokens were spent.`, "warning");
+        return await this.decline(task, target, config, basis, amount);
+      }
+
+      if (config.requireConfirmation) {
+        const summary: ConfirmationSummary = {
+          amount,
+          provider: target.provider,
+          model: target.model,
+          outputCap: prepared.plan.outputCap,
+          estimatedInputTokens: prepared.plan.estimatedInputTokens,
+          contextTruncated: prepared.truncated,
+          tier,
+          perks: offer.perks,
+        };
+        if (amount.percentage !== undefined) summary.percentage = amount.percentage;
+        if (prepared.plan.estimatedMaxCostUsd !== undefined)
+          summary.estimatedMaxCostUsd = prepared.plan.estimatedMaxCostUsd;
+        const approved = await ui.confirm(summary);
+        if (!approved) return await this.decline(task, target, config, basis, amount);
+      }
+
+      this.flow.transition("GRATUITY_APPROVED");
+      if (!registry.claimSpend(task.taskId)) {
+        ui.notify("This task has already received a gratuity. No additional tokens were spent.", "warning");
+        this.flow.transition("IDLE");
+        return undefined;
+      }
+
+      this.flow.transition("REVIEWING");
+      const budget = new AuthorizedBudget(amount.requestedTokens);
+      let outcome: ReviewOutcome;
+      try {
+        outcome = await ui.withProgress(
+          `Your agent is deciding what to tell you off the record (≤ ${amount.requestedTokens.toLocaleString("en-US")} tokens). Esc to cancel.`,
+          (signal) =>
+            runReview({
+              port: target.port,
+              budget,
+              systemPrompt: insiderTipSystemPrompt(tier.insiderTips),
+              userPrompt: prepared.userPrompt,
+              outputCap: prepared.plan.outputCap,
+              timeoutMs: config.requestTimeoutMs,
+              signal,
+            }),
+        );
+      } catch (error) {
+        // The progress UI failed. If no request went out, nothing was spent: release the claim.
+        if (!budget.exhausted) registry.releaseSpend(task.taskId);
+        throw error;
+      }
+
+      const receipt = this.receipt(task, target, config, basis, outcome.status, amount);
+      receipt.outputTokenCap = prepared.plan.outputCap;
+      receipt.estimatedInputTokens = prepared.plan.estimatedInputTokens;
+      if (prepared.plan.estimatedMaxCostUsd !== undefined)
+        receipt.estimatedCostUsd = prepared.plan.estimatedMaxCostUsd;
+      if (outcome.failureReason) receipt.failureReason = outcome.failureReason;
+      if (outcome.usage) {
+        receipt.actualInputTokens = outcome.usage.input;
+        receipt.actualOutputTokens = outcome.usage.output;
+        receipt.actualCacheReadTokens = outcome.usage.cacheRead;
+        receipt.actualCacheWriteTokens = outcome.usage.cacheWrite;
+        receipt.actualTotalTokens = outcome.usage.total;
+        if (outcome.usage.costUsd !== undefined) receipt.actualCostUsd = outcome.usage.costUsd;
+        const over = budget.overBudgetTokens;
+        if (over !== undefined && over > 0) receipt.overBudgetTokens = over;
+        this.deps.persist.usage?.(target.provider, target.model, outcome.usage, outcome.rawUsage);
+      }
+      if (outcome.tips) receipt.insiderTips = outcome.tips.length;
+
+      const presentation: ReceiptPresentation = {};
+      if (outcome.status === "completed") {
+        this.flow.transition("RECEIPT");
+        const grant = this.grantPerks(tier);
+        if (grant.memoryRetention) receipt.memoryRetentionMinutes = grant.memoryRetention.minutes;
+        if (grant.thinkingBoost)
+          receipt.thinkingBoost = `${grant.thinkingBoost.from}->${grant.thinkingBoost.to}`;
+        for (const missed of grant.unavailable) {
+          const name = missed.perk === "memoryRetention" ? "Memory retention" : "Extra thinking";
+          ui.notify(`${name} not granted: ${missed.reason}.`, "info");
+        }
+        this.declineStreak = 0;
+        this.tipStreak += 1;
+        if (config.reactions) {
+          presentation.reaction = tipReaction(
+            {
+              topTier: tier.thinkingBoost || tier.insiderTips > 1,
+              absurd: amount.limitedBy === "max" || amount.requestedTokens * 2 >= basis,
+              streak: this.tipStreak,
+            },
+            this.random,
+          );
+          presentation.opener = pick(INSIDER_OPENERS, this.random);
+        }
+      }
+      await this.record(receipt, outcome, config, presentation);
+      ui.showReceipt(receipt, outcome, presentation);
+      return receipt;
+    } finally {
+      if (this.flow.state !== "IDLE") this.flow.transition("IDLE");
+    }
+  }
+
+  private buildOffer(
+    task: CompletedTask,
+    target: Extract<ReviewTarget, { ok: true }>,
+    transcript: TranscriptItem[],
+    config: GratuityConfig,
+    basis: number,
+  ): TipOffer {
+    let costUnknown = false;
+    const options: TipOption[] = config.percentages.map((percent) => {
+      const amount = calculateGratuity(basis, { kind: "percent", percent }, config) as GratuityAmount;
+      const tier = tierFor(effectivePercent(amount.requestedTokens, basis, amount.percentage), config.perks);
+      const prepared = this.prepare(amount.requestedTokens, transcript, target.budgetModel, tier);
+      const option: TipOption = { percent, amount, feasible: prepared.ok, tier };
+      if (prepared.ok) {
+        if (prepared.plan.estimatedMaxCostUsd !== undefined)
+          option.estimatedMaxCostUsd = prepared.plan.estimatedMaxCostUsd;
+        else costUnknown = true;
+      }
+      return option;
+    });
+    let defaultIndex = options.findIndex((o) => o.percent === config.defaultPercentage);
+    if (defaultIndex < 0) defaultIndex = 0;
+    return {
+      task,
+      basis: config.gratuityBasis,
+      basisTokens: basis,
+      options,
+      defaultIndex,
+      provider: target.provider,
+      model: target.model,
+      costUnknown,
+      showEstimatedCost: config.showEstimatedCost,
+      perks: this.quotePerks(),
+    };
+  }
+
+  private get random(): Random {
+    return this.deps.random ?? Math.random;
+  }
+
+  private quotePerks(): PerkQuote {
+    try {
+      return this.deps.perks?.quote() ?? NO_PERKS;
+    } catch {
+      return NO_PERKS;
+    }
+  }
+
+  private grantPerks(tier: PerkTier): PerkGrant {
+    if (!this.deps.perks || (!tier.memoryRetention && !tier.thinkingBoost)) return { unavailable: [] };
+    try {
+      return this.deps.perks.grant(tier);
+    } catch (error) {
+      this.deps.ui.notify(
+        `Perks could not be granted: ${error instanceof Error ? error.message : String(error)}`,
+        "warning",
+      );
+      return { unavailable: [] };
+    }
+  }
+
+  /** Select context for a budget and plan the insider-tip request. Pure; no inference. */
+  prepare(
+    authorizedTokens: number,
+    transcript: TranscriptItem[],
+    model: BudgetModel,
+    tier: Pick<PerkTier, "insiderTips"> = { insiderTips: 1 },
+  ):
+    | {
+        ok: true;
+        userPrompt: string;
+        truncated: boolean;
+        plan: Extract<ReturnType<typeof planReview>, { ok: true }>;
+      }
+    | { ok: false; detail: string } {
+    const systemTokens = estimateTextTokens(insiderTipSystemPrompt(tier.insiderTips));
+    const allowance = inputAllowance(authorizedTokens, model) - systemTokens;
+    const context = buildReviewContext(transcript, allowance);
+    if (!context) {
+      return {
+        ok: false,
+        detail: `${authorizedTokens.toLocaleString("en-US")} tokens is too small to fit an insider tip.`,
+      };
+    }
+    const raw = systemTokens + context.estimatedTokens;
+    const plan = planReview(authorizedTokens, raw, model);
+    if (!plan.ok) return { ok: false, detail: plan.detail };
+    return { ok: true, userPrompt: context.userPrompt, truncated: context.truncated, plan };
+  }
+
+  private async select(offer: TipOffer): Promise<GratuitySelection> {
+    const { ui } = this.deps;
+    const choice = await ui.chooseTip(offer);
+    if (choice.kind === "none") return { kind: "none" };
+    if (choice.kind === "preset") {
+      const option = offer.options[choice.index];
+      if (!option || !option.feasible) return { kind: "none" };
+      return { kind: "percent", percent: option.percent };
+    }
+    let error: string | undefined;
+    for (let attempt = 0; attempt < MAX_CUSTOM_ATTEMPTS; attempt += 1) {
+      const text = await ui.promptCustom(offer, error);
+      if (text === undefined) return { kind: "none" };
+      const parsed = parseCustomGratuity(text);
+      if (parsed.ok) return parsed.selection;
+      error = parsed.error;
+    }
+    ui.notify("No valid custom gratuity entered. No tip was left.", "info");
+    return { kind: "none" };
+  }
+
+  private async decline(
+    task: CompletedTask,
+    target: Extract<ReviewTarget, { ok: true }>,
+    config: GratuityConfig,
+    basis: number,
+    amount?: GratuityAmount,
+  ): Promise<GratuityReceipt> {
+    this.deps.registry.markDeclined(task.taskId);
+    const receipt = this.receipt(task, target, config, basis, "declined", amount, true);
+    this.flow.transition("IDLE");
+    this.tipStreak = 0;
+    this.declineStreak += 1;
+    await this.record(receipt, undefined, config, {});
+    if (config.reactions) this.deps.ui.notify(declineReaction(this.declineStreak, this.random), "info");
+    return receipt;
+  }
+
+  private receipt(
+    task: CompletedTask,
+    target: Extract<ReviewTarget, { ok: true }>,
+    config: GratuityConfig,
+    basis: number,
+    status: GratuityReceipt["status"],
+    amount?: GratuityAmount,
+    declined = false,
+  ): GratuityReceipt {
+    const receipt: GratuityReceipt = {
+      id: randomUUID(),
+      timestamp: (this.deps.now?.() ?? new Date()).toISOString(),
+      sessionId: task.sessionId,
+      taskId: task.taskId,
+      provider: target.provider,
+      model: target.model,
+      originalTaskTokens: basis,
+      gratuityBasis: config.gratuityBasis,
+      requestedTokens: declined || !amount ? 0 : amount.requestedTokens,
+      status,
+    };
+    if (!declined && amount?.percentage !== undefined) receipt.gratuityPercentage = amount.percentage;
+    return receipt;
+  }
+
+  private async record(
+    receipt: GratuityReceipt,
+    outcome: ReviewOutcome | undefined,
+    config: GratuityConfig,
+    presentation: ReceiptPresentation,
+  ): Promise<void> {
+    try {
+      this.deps.persist.session(receipt, outcome, presentation);
+    } catch {
+      // The session may have been replaced during the request; the JSONL copy still lands.
+    }
+    if (!config.persistReceipts) return;
+    try {
+      await this.deps.persist.receipt(receipt);
+    } catch (error) {
+      this.deps.ui.notify(
+        `Could not save the gratuity receipt: ${error instanceof Error ? error.message : String(error)}`,
+        "warning",
+      );
+    }
+  }
+}
