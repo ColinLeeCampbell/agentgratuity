@@ -1,10 +1,19 @@
 # AgentGratuity
 
+[![CI](https://github.com/ColinLeeCampbell/agentgratuity/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ColinLeeCampbell/agentgratuity/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Pi 1.8.0](https://img.shields.io/badge/Pi-1.8.0-8a2be2.svg)](https://github.com/earendil-works/pi)
+[![Node ≥ 22.19](https://img.shields.io/badge/node-%E2%89%A522.19-339933.svg?logo=node.js&logoColor=white)](https://nodejs.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6.svg?logo=typescript&logoColor=white)](tsconfig.json)
+[![Conventional Commits](https://img.shields.io/badge/Conventional%20Commits-1.0.0-fe5196.svg?logo=conventionalcommits&logoColor=white)](https://www.conventionalcommits.org/)
+
 **Better service deserves better tokens.**
 
 *Bringing tipping culture to artificial intelligence.*
 
-A native agent harness extension that transforms voluntary token gratuities into additional inference, verification, and quality assurance.
+A [Pi](https://github.com/earendil-works/pi) extension that turns voluntary token gratuities into insider tips, memory retention, and extra thinking for your coding agent.
+
+**Contents:** [What a gratuity buys](#what-a-gratuity-buys) · [What it looks like](#what-it-looks-like) · [Installation](#installation) · [Commands](#commands) · [Configuration](#configuration) · [Supported providers](#supported-harness-and-providers) · [Token accounting](#token-accounting) · [Cost and budget limitations](#cost-and-budget-limitations) · [Privacy and security](#privacy-and-security) · [Development](#development) · [Roadmap](#roadmap)
 
 ---
 
@@ -52,6 +61,7 @@ After a task completes (25% focused):
 │                       AgentGratuity                        │
 │                                                            │
 │             Your agent has provided a service.             │
+│        It's just going to ask you a quick question…        │
 │                                                            │
 │ Input tokens:                                       22,000 │
 │ Output tokens:                                       4,000 │
@@ -142,11 +152,13 @@ While perks are active, Pi's status bar shows `⚡ memory · +thinking (high)`, 
  Understood. Some things are only said for tokens.
 ```
 
+The line under the heading rotates, and a "large party" notice appears after 20 or more tool calls. Both are cosmetic and disappear with `reactions: false`. With `autoPromptStyle: "status"` none of this pops up: the footer shows `Service complete (30,000 tokens) · /gratuity to tip` instead.
+
 Keys: `←`/`→`/`Tab` to move, `1`–`3` to jump, `c` for custom, `Enter` to choose, and **`Esc` or `n` for no tip**. On narrow terminals the buttons stack vertically.
 
 ## Installation
 
-Requires [Pi](https://github.com/badlogic/pi-mono) **1.8.0** (`@earendil-works/pi-coding-agent`) and Node.js ≥ 22.19.
+Requires [Pi](https://github.com/earendil-works/pi) **1.8.0** (`@earendil-works/pi-coding-agent`) and Node.js ≥ 22.19.
 
 ```bash
 # From npm (once published)
@@ -298,23 +310,21 @@ The table covers the insider tip. **Perks are billed separately and are not capp
 ## Development
 
 ```bash
-npm install
-npm run typecheck
-npm run lint
-npm run format:check
-npm test             # unit + integration, all mocked
-npm run check        # all of the above
+npm ci
+npm run check        # typecheck, lint, format check, tests (all mocked)
+npm run format       # fix formatting
+npm run test:watch   # vitest in watch mode
 
 pi -e ./extensions/agentgratuity.ts    # run in Pi from the checkout
 ```
 
 Pi loads TypeScript directly with jiti, so there is no build step. Pi packages are host-provided `peerDependencies`; the package has no runtime dependencies.
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for the Pi API research, lifecycle decisions, and module layout.
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the Pi API research, lifecycle decisions, and module layout, and [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
 ## Testing
 
-- **Unit tests** (`tests/unit`): gratuity math, limits, custom parsing, usage normalization, cached tokens, deduplication, state machines, budget planning, configuration recovery, receipt serialization, statistics, UI rendering at many widths, keyboard handling, perk tiers and cache-refresh planning, reactions, and controller guarantees (declines spend nothing, one request per approval, no double spend, no perks unless the insider tip arrives).
+- **Unit tests** (`tests/unit`): gratuity math, limits, custom parsing, usage normalization, cached tokens, deduplication, state machines, budget planning, configuration recovery, receipt serialization, statistics, UI rendering at many widths, keyboard handling, perk tiers and cache-refresh planning, reactions, reasoning eligibility per API, and controller guarantees (declines spend nothing, one request per approval, no double spend, no perks unless the insider tip arrives or are bought on their own, infeasible amounts are never recorded as declines).
 - **Integration tests** (`tests/integration`): a real Pi 1.8.0 `AgentSession` through the SDK, the real `anthropic-messages` adapter, and a local mock Anthropic server (`tests/fixtures/mock-anthropic.ts`). They cover multi-response tasks, declined and approved gratuities, failed and cancelled inference, missing usage, non-interactive mode, retries, reloads, compaction, and duplicate approvals. Perk tests send cache-warming decisions through Pi's real extension runner and check that the boosted task's request enables thinking, that the level is restored afterwards, that a user's own level change wins, and that a cold cache is recognized. The tests assert on the actual HTTP requests, including that an insider-tip request has `max_tokens` equal to the confirmed cap and no tools.
 - **CI never consumes real tokens.**
 - **Manual live test** (spends real tokens, at most 2,000 per run):
