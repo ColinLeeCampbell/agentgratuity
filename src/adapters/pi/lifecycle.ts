@@ -53,6 +53,8 @@ export function registerLifecycle(pi: ExtensionAPI, runtime: PiRuntime): void {
 
   pi.on("before_agent_start", async (_event, ctx) => {
     runtime.lastCtx = ctx;
+    // A new task is starting, so the hint would point at the wrong one.
+    runtime.clearNudge(ctx);
     runtime.tracker.runStarting(ctx.sessionManager.getLeafId() ?? undefined);
     runtime.perks.onRunStarting(ctx);
   });

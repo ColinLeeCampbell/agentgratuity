@@ -262,6 +262,34 @@ describe("AgentGratuity in a real Pi session", () => {
     expect(h.tipScreens).toHaveLength(1);
   });
 
+  it("autoPromptStyle status shows a footer hint instead of the tip screen (#4)", async () => {
+    h = await createHarness({ config: { autoPromptStyle: "status" }, script: { tipKeys: [[ESC]] } });
+    h.server.enqueue(...TASK_REPLIES);
+    await h.session.prompt("task");
+    await h.settle();
+    expect(h.tipScreens).toHaveLength(0);
+    expect(h.statuses.get("agentgratuity-nudge")).toMatch(/Service complete .* \/gratuity to tip/);
+    expect(await receiptsOnDisk(h.dataDir)).toHaveLength(0);
+
+    await h.session.prompt("/gratuity");
+    await h.settle();
+    expect(h.tipScreens).toHaveLength(1);
+    expect(h.statuses.get("agentgratuity-nudge")).toBeUndefined();
+  });
+
+  it("clears the status hint when the next task starts", async () => {
+    h = await createHarness({ config: { autoPromptStyle: "status" } });
+    h.server.enqueue(...TASK_REPLIES);
+    await h.session.prompt("task");
+    await h.settle();
+    expect(h.statuses.get("agentgratuity-nudge")).toBeDefined();
+    h.server.enqueue(...TASK_REPLIES);
+    await h.session.prompt("another task");
+    await h.settle();
+    // The second task re-nudges; what matters is that the hint was cleared in between.
+    expect(h.statusHistory("agentgratuity-nudge")).toContain(undefined);
+  });
+
   it("isolates state across session reloads but remembers spent tasks", async () => {
     h = await createHarness({ script: { tipKeys: [[ENTER]], confirm: [true] } });
     h.server.enqueue(...TASK_REPLIES, REVIEW_REPLY);

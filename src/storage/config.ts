@@ -5,6 +5,7 @@ import type { GratuityConfig, PerkThresholds } from "../core/types.ts";
 export const DEFAULT_CONFIG: Readonly<GratuityConfig> = Object.freeze({
   enabled: true,
   autoPrompt: true,
+  autoPromptStyle: "modal",
   percentages: [18, 20, 25],
   minTaskTokens: 1000,
   minGratuityTokens: 256,
@@ -148,6 +149,11 @@ export function validateConfig(raw: unknown): ConfigValidation {
     if (typeof raw.insiderTipReasoning === "string" && levels.includes(raw.insiderTipReasoning))
       config.insiderTipReasoning = raw.insiderTipReasoning as GratuityConfig["insiderTipReasoning"];
     else warnings.push(`"insiderTipReasoning" must be one of ${levels.join(", ")}; using "off".`);
+  }
+  if (raw.autoPromptStyle !== undefined) {
+    if (raw.autoPromptStyle === "modal" || raw.autoPromptStyle === "status")
+      config.autoPromptStyle = raw.autoPromptStyle;
+    else warnings.push('"autoPromptStyle" must be "modal" or "status"; using "modal".');
   }
   if (raw.gratuityBasis !== undefined) {
     if (raw.gratuityBasis === "fresh" || raw.gratuityBasis === "all")

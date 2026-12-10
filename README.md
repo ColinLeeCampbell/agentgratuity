@@ -186,6 +186,7 @@ Settings live in `~/.pi/agent/agentgratuity/config.json` (Pi's agent directory; 
 {
   "enabled": true,
   "autoPrompt": true,
+  "autoPromptStyle": "modal",
   "percentages": [18, 20, 25],
   "minTaskTokens": 1000,
   "minGratuityTokens": 256,
@@ -208,6 +209,7 @@ Settings live in `~/.pi/agent/agentgratuity/config.json` (Pi's agent directory; 
 |---|---|
 | `enabled` | Master switch |
 | `autoPrompt` | Show the prompt automatically after each eligible task |
+| `autoPromptStyle` | `"modal"` opens the tip screen. `"status"` shows `Service complete (30,000 tokens) · /gratuity to tip` in the footer instead, which clears when your next task starts |
 | `percentages` | 1–5 preset buttons (0–100] |
 | `minTaskTokens` | Tasks below this basis get no automatic prompt. The prompt is also skipped when no preset is big enough for an insider tip (roughly 1,100 tokens; with the default presets, tasks under ~4,500 basis tokens). `/gratuity` still works for those tasks |
 | `minGratuityTokens` / `maxGratuityTokens` | Limits applied to every gratuity; the screen shows when one applies. A custom amount too small for an insider tip is explained and asked again; it is not recorded as a decline |

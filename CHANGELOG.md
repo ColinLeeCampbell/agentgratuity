@@ -5,6 +5,7 @@
 ### Added
 
 - `insiderTipReasoning` (default `"off"`): opt-in reasoning for the insider tip on the OpenAI Responses APIs, where the output cap already includes reasoning tokens. Other APIs keep reasoning off, and the confirmation says why. ([#5](https://github.com/ColinLeeCampbell/agentgratuity/issues/5))
+- `autoPromptStyle: "status"`: instead of the tip screen, a footer hint (`Service complete (30,000 tokens) · /gratuity to tip`) that never blocks. ([#4](https://github.com/ColinLeeCampbell/agentgratuity/issues/4))
 
 ### Fixed
 

@@ -46,12 +46,19 @@ export interface TaskUsage {
   models: string[];
 }
 
+export type AutoPromptStyle = "modal" | "status";
+
 /** How the gratuity basis is computed from task usage. */
 export type GratuityBasis = "fresh" | "all";
 
 export interface GratuityConfig {
   enabled: boolean;
   autoPrompt: boolean;
+  /**
+   * How the automatic prompt appears. "modal" (default) opens the tip screen; "status" only
+   * puts a quiet hint in the footer, and the tip screen opens when the user runs /gratuity.
+   */
+  autoPromptStyle: AutoPromptStyle;
   percentages: number[];
   minTaskTokens: number;
   minGratuityTokens: number;

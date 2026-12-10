@@ -317,6 +317,39 @@ describe("GratuityController", () => {
     expect(manual.offers[0]?.options.every((o) => !o.feasible)).toBe(true);
   });
 
+  it("status style nudges instead of opening the tip screen, and records nothing (#4)", async () => {
+    const h = harness({ config: { autoPromptStyle: "status" } });
+    const nudges: TipOffer[] = [];
+    (h.controller as unknown as { deps: { ui: GratuityUI } }).deps.ui.nudge = (offer) => nudges.push(offer);
+    const task = makeTask();
+    expect(await h.offer(task, "auto")).toBeUndefined();
+    expect(nudges).toHaveLength(1);
+    expect(h.offers).toHaveLength(0);
+    expect(h.receipts).toHaveLength(0);
+    expect(h.registry.status(task.taskId)).toBe("eligible");
+    expect(h.controller.flow.state).toBe("IDLE");
+
+    // Manual /gratuity is never a nudge.
+    expect((await h.offer(task, "manual"))?.status).toBe("completed");
+    expect(nudges).toHaveLength(1);
+  });
+
+  it("status style falls back to the tip screen when the UI cannot nudge", async () => {
+    const h = harness({ config: { autoPromptStyle: "status" }, choices: [{ kind: "none" }] });
+    await h.offer(makeTask(), "auto");
+    expect(h.offers).toHaveLength(1);
+  });
+
+  it("status style does not nudge when no preset is feasible", async () => {
+    const h = harness({ config: { autoPromptStyle: "status" } });
+    const nudges: TipOffer[] = [];
+    (h.controller as unknown as { deps: { ui: GratuityUI } }).deps.ui.nudge = (offer) => nudges.push(offer);
+    const t = makeTask();
+    t.usage = { ...t.usage, input: 2500, output: 500, total: 3000 };
+    await h.offer(t, "auto");
+    expect(nudges).toHaveLength(0);
+  });
+
   it("plans with the same request estimate the context was budgeted against (#2)", async () => {
     const h = harness();
     await h.offer(makeTask());

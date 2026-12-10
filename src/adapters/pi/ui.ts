@@ -89,6 +89,13 @@ export function confirmationText(s: ConfirmationSummary, showCost: boolean): str
   return lines.join("\n");
 }
 
+/** Footer status key for the "status" auto-prompt style. */
+export const NUDGE_STATUS_KEY = "agentgratuity-nudge";
+
+export function nudgeText(offer: TipOffer): string {
+  return `Service complete (${formatTokens(offer.basisTokens)} tokens) · /gratuity to tip`;
+}
+
 export interface PiUIOptions {
   showEstimatedCost: () => boolean;
   /** Aborted when the session shuts down. */
@@ -194,5 +201,9 @@ export class PiGratuityUI implements GratuityUI {
 
   notify(message: string, level: "info" | "warning" | "error"): void {
     if (this.ctx.hasUI) this.ctx.ui.notify(message, level);
+  }
+
+  nudge(offer: TipOffer): void {
+    if (this.ctx.hasUI) this.ctx.ui.setStatus(NUDGE_STATUS_KEY, nudgeText(offer));
   }
 }
