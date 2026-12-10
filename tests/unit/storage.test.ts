@@ -68,6 +68,14 @@ describe("perk thresholds", () => {
     expect(validateConfig({ perks: 3 }).config.perks).toEqual(DEFAULT_CONFIG.perks);
   });
 
+  it("validates insiderTipReasoning", () => {
+    expect(validateConfig({}).config.insiderTipReasoning).toBe("off");
+    expect(validateConfig({ insiderTipReasoning: "medium" }).config.insiderTipReasoning).toBe("medium");
+    const bad = validateConfig({ insiderTipReasoning: "max" });
+    expect(bad.config.insiderTipReasoning).toBe("off");
+    expect(bad.warnings.join(" ")).toMatch(/insiderTipReasoning/);
+  });
+
   it("never mutates the defaults", () => {
     validateConfig({ perks: { memoryRetention: false } });
     expect(DEFAULT_CONFIG.perks.memoryRetention).toBe(20);

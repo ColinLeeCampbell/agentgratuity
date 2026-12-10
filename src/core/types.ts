@@ -77,7 +77,15 @@ export interface GratuityConfig {
   perks: PerkThresholds;
   /** Show the agent's canned reactions. */
   reactions: boolean;
+  /**
+   * Reasoning for the insider tip. Applied only on APIs whose output cap already includes
+   * reasoning tokens (the OpenAI Responses family); elsewhere it stays off. Default "off".
+   */
+  insiderTipReasoning: InsiderTipReasoning;
 }
+
+/** Reasoning effort for the insider-tip request. "off" sends none. */
+export type InsiderTipReasoning = "off" | "minimal" | "low" | "medium" | "high" | "xhigh";
 
 export interface PerkThresholds {
   /** Keep the prompt cache warm while the user is away. */

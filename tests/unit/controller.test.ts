@@ -326,6 +326,18 @@ describe("GratuityController", () => {
     );
   });
 
+  it("shows the insider-tip reasoning level, or why it is off, on the confirmation (#5)", async () => {
+    const base = harness().controller as unknown as { deps: { resolveTarget(): ReviewTarget } };
+    const target = base.deps.resolveTarget() as Extract<ReviewTarget, { ok: true }>;
+    const on = harness({ target: { ...target, reasoning: "low" } });
+    await on.offer(makeTask());
+    expect(on.confirmations[0]?.reasoning).toBe("low");
+    const off = harness({ target: { ...target, reasoningUnavailable: "nope" } });
+    await off.offer(makeTask());
+    expect(off.confirmations[0]?.reasoning).toBeUndefined();
+    expect(off.confirmations[0]?.reasoningUnavailable).toBe("nope");
+  });
+
   it("records failed inference with whatever usage was reported", async () => {
     const h = harness({ response: async () => ({ text: "", stopReason: "error", errorMessage: "500" }) });
     const r = await h.offer(makeTask());

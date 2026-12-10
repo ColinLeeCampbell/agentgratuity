@@ -68,6 +68,10 @@ export interface ConfirmationSummary {
   contextTruncated: boolean;
   tier: PerkTier;
   perks: PerkQuote;
+  /** Reasoning level for the insider tip, counted inside the output cap. */
+  reasoning?: string;
+  /** Why configured reasoning stays off on this model. */
+  reasoningUnavailable?: string;
 }
 
 /** How a receipt is presented: the agent's reaction and the insider-tip opener. */
@@ -101,6 +105,10 @@ export type ReviewTarget =
       model: string;
       budgetModel: BudgetModel;
       port: InferencePort;
+      /** Reasoning level the insider-tip request uses; absent when none is sent. */
+      reasoning?: string;
+      /** Why configured reasoning is not used on this model, when it is not. */
+      reasoningUnavailable?: string;
     }
   | { ok: false; reason: string };
 
@@ -238,6 +246,8 @@ export class GratuityController {
           perks: offer.perks,
         };
         if (amount.percentage !== undefined) summary.percentage = amount.percentage;
+        if (target.reasoning) summary.reasoning = target.reasoning;
+        if (target.reasoningUnavailable) summary.reasoningUnavailable = target.reasoningUnavailable;
         if (prepared.plan.estimatedMaxCostUsd !== undefined)
           summary.estimatedMaxCostUsd = prepared.plan.estimatedMaxCostUsd;
         const approved = await ui.confirm(summary);

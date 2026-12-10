@@ -16,6 +16,15 @@ const model = {
 };
 
 describe("planReview", () => {
+  it("honours a higher minimum output when reasoning shares the cap (#5)", () => {
+    const base = { contextWindow: 200_000, maxTokens: 8192 };
+    expect(planReview(1500, 600, base).ok).toBe(true);
+    const reasoning = planReview(1500, 600, { ...base, minOutputTokens: 1024 });
+    expect(reasoning).toMatchObject({ ok: false, reason: "budget-too-small" });
+    expect(!reasoning.ok && reasoning.detail).toMatch(/fewer than 1024 output tokens/);
+    expect(planReview(3000, 600, { ...base, minOutputTokens: 1024 }).ok).toBe(true);
+  });
+
   it("caps output at budget minus estimated input", () => {
     const plan = planReview(6000, 2000, model);
     expect(plan.ok).toBe(true);

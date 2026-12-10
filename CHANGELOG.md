@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- `insiderTipReasoning` (default `"off"`): opt-in reasoning for the insider tip on the OpenAI Responses APIs, where the output cap already includes reasoning tokens. Other APIs keep reasoning off, and the confirmation says why. ([#5](https://github.com/ColinLeeCampbell/agentgratuity/issues/5))
+
 ### Fixed
 
 - The automatic prompt no longer opens when every preset is too small to fund an insider tip. `/gratuity` still opens for those tasks. ([#1](https://github.com/ColinLeeCampbell/agentgratuity/issues/1))

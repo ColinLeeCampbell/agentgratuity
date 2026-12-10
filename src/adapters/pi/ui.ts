@@ -59,6 +59,9 @@ export function confirmationText(s: ConfirmationSummary, showCost: boolean): str
         : "Cost could not be determined. Additional provider usage may incur charges.",
     );
   }
+  if (s.reasoning)
+    lines.push(`Reasoning: ${s.reasoning} (counted inside the output cap, so the cap still holds)`);
+  else if (s.reasoningUnavailable) lines.push(`Reasoning: off (${s.reasoningUnavailable})`);
   if (s.contextTruncated) lines.push("Some task context was trimmed to fit the budget.");
   const perkLines: string[] = [];
   if (s.tier.memoryRetention) {
