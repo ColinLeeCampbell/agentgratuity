@@ -8,7 +8,7 @@ This document records the Phase 1 research into Pi's extension APIs, the enginee
 |---|---|
 | Package | `@earendil-works/pi-coding-agent` **1.8.0** (with `pi-ai`, `pi-tui`, `pi-agent-core` 1.8.0) |
 | Node | ≥ 22.19.0 (Pi's own engine requirement) |
-| Repository | <https://github.com/badlogic/pi-mono> (now published from `earendil-works/pi`) |
+| Repository | <https://github.com/earendil-works/pi> (`packages/coding-agent`) |
 
 **Finding:** the package was renamed. The legacy `@mariozechner/pi-coding-agent` stops at 0.73.1 (0.74.2 on the `legacy-node20` tag). Pi maps the legacy import names to the same modules, but this project imports only the `@earendil-works/*` names.
 
@@ -60,7 +60,7 @@ The usage adapter (`src/core/usage.ts`) therefore **recomputes the total from co
 
 - `ctx.modelRegistry.streamSimple(model, { systemPrompt, messages }, options)` resolves auth (including OAuth and extension-registered providers) and returns a stream whose `.result()` is the final `AssistantMessage` with `usage` and `stopReason`.
 - **Output cap:** `maxTokens` is forwarded to a provider-side limit by these APIs: `anthropic-messages`, `openai-completions`, `openai-responses`, `azure-openai-responses`, `openai-codex-responses`, `google-generative-ai`, `google-vertex`, `mistral-conversations`, `bedrock-converse-stream`. Any other API (custom provider protocols, `pi-messages`, virtual models) cannot be verified, so **gratuities are disabled** for it and `/gratuity` explains why.
-- **Reasoning is deliberately not requested.** For Anthropic and Bedrock, `adjustMaxTokensForThinking()` returns `min(maxTokens + thinkingBudget, model.maxTokens)`, which would raise the output cap above the approved amount. With `reasoning` omitted, `streamSimple` sends `thinkingEnabled: false`. For OpenAI-family reasoning models, `max_output_tokens` already includes reasoning tokens.
+- **Reasoning is off by default.** For Anthropic and Bedrock, `adjustMaxTokensForThinking()` returns `min(maxTokens + thinkingBudget, model.maxTokens)`, which would raise the output cap above the approved amount. With `reasoning` omitted, `streamSimple` sends `thinkingEnabled: false`. The opt-in `insiderTipReasoning` setting is honoured only for `REASONING_WITHIN_CAP_APIS` (`openai-responses`, `azure-openai-responses`, `openai-codex-responses`): their adapters forward `maxTokens` to `max_output_tokens` unchanged whatever the effort, and `max_output_tokens` includes reasoning tokens. The level is clamped with `clampThinkingLevel`, and the minimum output cap rises to 1,024 so thinking cannot crowd out the answer.
 - `maxRetries: 0`: SDK-level retries could spend more than the user approved.
 - `cacheRetention: "none"`: a one-off request gains nothing from writing a cache entry.
 - `clampMaxTokensToContext()` in pi-ai can only *lower* the cap, which is safe.
@@ -85,7 +85,9 @@ The usage adapter (`src/core/usage.ts`) therefore **recomputes the total from co
 
 ### Commands, modes, and sessions
 
-- `pi.registerCommand` handlers receive `ExtensionCommandContext` with `waitForIdle()`; `/gratuity` waits for idle before offering.
+- `pi.registerCommand` handlers receive `ExtensionCommandContext` with `waitForIdle()`; `/gratuity` waits for idle before offering. `/gratuity warm` and `/gratuity boost` are subcommands of the same command (with argument completions) and go to `GratuityController.offerPerk()`.
+- `/gratuity-receipt` writes a fenced, colourless receipt with Pi's exported `copyToClipboard`, falling back to a panel if the clipboard is unavailable. Only receipt metadata is copied.
+- Status keys: `agentgratuity` shows active perks; `agentgratuity-nudge` holds the `autoPromptStyle: "status"` hint. The hint is cleared on `before_agent_start`, when a tip screen opens, and on `session_shutdown`.
 - Modes: `tui` (full experience), `rpc` (`/gratuity` works through `select`/`confirm`/`input` dialogs; no automatic prompts), `json` and `print` (no UI; nothing happens).
 - Session replacement (`/new`, `/resume`, `/fork`, `/reload`) emits `session_shutdown` and then creates a **new extension instance** and emits `session_start`. All state lives in the instance. `session_shutdown` aborts any in-flight insider-tip request through a shutdown `AbortSignal`, and a generation counter discards stale scheduled prompts.
 - Spent tasks are restored on `session_start` from receipt entries across **all** entries, not just the current branch: tokens spent on an abandoned branch are still spent.
@@ -170,7 +172,7 @@ For an approved budget **B** (`src/core/budget.ts`):
 
 ## Perks
 
-Perks are harness features a gratuity switches on. They are quoted when the tip screen opens, re-checked when granted, and granted only after the insider tip arrives. Tiers (`src/core/perks.ts`) map the effective percentage to perks; custom token amounts count by the percentage they represent.
+Perks are harness features a gratuity switches on. They are quoted when the tip screen opens, re-checked when granted, and granted only after the insider tip arrives. `/gratuity warm` and `/gratuity boost` grant one perk without an insider tip: always confirmed (whatever `requireConfirmation` says), no inference, no gratuity receipt. Memory retention cannot be granted again while active, so its refresh allowance cannot be reset. Tiers (`src/core/perks.ts`) map the effective percentage to perks; custom token amounts count by the percentage they represent.
 
 ### Memory retention (prompt-cache warming)
 
@@ -212,7 +214,7 @@ Both are listed separately in the confirmation before approval.
 
 ## Reactions
 
-`src/reactions/lines.ts` holds the canned lines: tipped, top tier, absurd amount, tip and decline streaks, decline, welcome back, forgotten, nothing to add, and openers. They are free and deterministic given the random source, and they can be turned off with `reactions: false`. Decline reactions only comment; nothing about service changes. A test checks that decline lines never threaten worse service.
+`src/reactions/lines.ts` holds the canned lines: tipped, top tier, absurd amount, tip and decline streaks, decline, welcome back, forgotten, nothing to add, openers, tip-screen subtitles, the cosmetic "large party" notice (by tool-call count), and standalone-perk lines. They are free and deterministic given the random source, and they can be turned off with `reactions: false`. Decline reactions only comment; nothing about service changes. A test checks that decline lines never threaten worse service.
 
 ## Insider-tip safety
 

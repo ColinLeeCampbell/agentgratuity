@@ -1,15 +1,24 @@
 {
   "name": "agentgratuity",
   "version": "0.1.0",
-  "description": "A native agent harness extension that transforms voluntary token gratuities into additional inference, verification, and quality assurance.",
+  "description": "A Pi extension that turns voluntary token gratuities into insider tips, memory retention, and extra thinking for your coding agent.",
   "keywords": [
     "pi-package",
     "pi-extension",
     "pi",
     "coding-agent",
-    "code-review",
-    "tipping"
+    "tipping",
+    "prompt-cache",
+    "agent-ux"
   ],
+  "homepage": "https://github.com/ColinLeeCampbell/agentgratuity#readme",
+  "bugs": {
+    "url": "https://github.com/ColinLeeCampbell/agentgratuity/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ColinLeeCampbell/agentgratuity.git"
+  },
   "license": "MIT",
   "type": "module",
   "engines": {
