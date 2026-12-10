@@ -77,6 +77,7 @@ export function renderTipScreen(offer: TipOffer, focus: number, width: number, s
   lines.push(center(style.bold(style.accent("AgentGratuity")), inner));
   lines.push("");
   lines.push(center("Your agent has provided a service.", inner));
+  if (offer.subtitle) lines.push(...wrapPlain(offer.subtitle, inner).map((l) => style.dim(center(l, inner))));
   lines.push("");
   lines.push(row("Input tokens:", formatTokens(u.input), inner));
   lines.push(row("Output tokens:", formatTokens(u.output), inner));
@@ -92,6 +93,10 @@ export function renderTipScreen(offer: TipOffer, focus: number, width: number, s
         style.warning,
       ),
     );
+  }
+  if (offer.largeParty) {
+    lines.push("");
+    lines.push(...wrapPlain(offer.largeParty, inner).map(style.dim));
   }
   lines.push("");
   lines.push(center("How was your service today?", inner));

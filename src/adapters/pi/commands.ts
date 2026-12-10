@@ -1,8 +1,10 @@
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
+import { copyToClipboard } from "@earendil-works/pi-coding-agent";
 import { matchesKey, truncateToWidth } from "@earendil-works/pi-tui";
 import { aggregateStats } from "../../core/stats.ts";
 import type { GratuityConfig } from "../../core/types.ts";
 import { DEFAULT_CONFIG, parseConfigValue } from "../../storage/config.ts";
+import { shareableReceipt } from "../../ui/receipt.ts";
 import { HELP_LINES, renderHistory, renderStats } from "../../ui/statistics.ts";
 import { plainStyle, type Style } from "../../ui/style.ts";
 import type { PiRuntime } from "./adapter.ts";
@@ -98,6 +100,30 @@ export function registerCommands(pi: ExtensionAPI, runtime: PiRuntime): void {
       const limit = Number.isInteger(n) && n > 0 ? Math.min(n, 100) : 10;
       const receipts = await runtime.receiptStore.recent(limit);
       await showPanel(ctx, (style) => renderHistory(receipts, style));
+    },
+  });
+
+  pi.registerCommand("gratuity-receipt", {
+    description: "Copy a gratuity receipt for sharing (1 = latest)",
+    handler: async (args, ctx) => {
+      const n = Number.parseInt(args.trim() || "1", 10);
+      if (!Number.isInteger(n) || n < 1 || n > 100) {
+        if (ctx.hasUI) ctx.ui.notify("Usage: /gratuity-receipt [1-100] (1 = latest)", "warning");
+        return;
+      }
+      const receipt = (await runtime.receiptStore.recent(n))[n - 1];
+      if (!receipt) {
+        if (ctx.hasUI) ctx.ui.notify("No receipt to share. Nothing has been tipped or declined yet.", "info");
+        return;
+      }
+      // Metadata only: the insider-tip text never leaves the session.
+      const text = shareableReceipt(receipt, plainStyle);
+      try {
+        await (runtime.options.copy ?? copyToClipboard)(text);
+        if (ctx.hasUI) ctx.ui.notify("Receipt copied to the clipboard. Insider tips not included.", "info");
+      } catch {
+        await showPanel(ctx, () => text.split("\n"));
+      }
     },
   });
 

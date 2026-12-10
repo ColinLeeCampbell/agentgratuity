@@ -24,6 +24,11 @@ export function formatBoost(boost: string): string {
   return boost.replace("->", " → ");
 }
 
+/** A receipt as a fenced Markdown block, without colour, for pasting elsewhere. */
+export function shareableReceipt(r: GratuityReceipt, plain: Style): string {
+  return ["```text", ...renderReceipt(r, RECEIPT_WIDTH, plain), "```"].join("\n");
+}
+
 /** Render a receipt. Only recorded values are shown; missing data is labelled as such. */
 export function renderReceipt(
   r: GratuityReceipt,

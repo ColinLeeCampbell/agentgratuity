@@ -65,6 +65,18 @@ export const INSIDER_OPENERS = [
   "Not in the commit message, but:",
 ] as const;
 
+/** Under "Your agent has provided a service." on the tip screen. */
+export const TIP_SCREEN_SUBTITLES = [
+  "It's just going to ask you a quick question…",
+  "Your agent has turned the terminal around to face you.",
+  "Your agent is not looking at you. It has no eyes. Still.",
+] as const;
+
+/** Cosmetic notice for long tasks. It changes no amount and no default. */
+export function largePartyNotice(toolCalls: number): string {
+  return `Suggested gratuity for large parties (${toolCalls.toLocaleString("en-US")} tool call${toolCalls === 1 ? "" : "s"}). Still optional.`;
+}
+
 export const BENEFITS_EXPIRED = "Benefits expired. Returning to standard working conditions.";
 export const THINKING_LABEL = "Thinking harder (tipped)…";
 export const COLD_WHILE_DECIDING = "the cache went cold while you were deciding";

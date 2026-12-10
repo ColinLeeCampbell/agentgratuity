@@ -350,6 +350,34 @@ describe("GratuityController", () => {
     expect(nudges).toHaveLength(0);
   });
 
+  it("adds a subtitle and a cosmetic large-party notice when reactions are on (#7)", async () => {
+    const h = harness({ choices: [{ kind: "none" }], config: { largePartyToolCalls: 1 } });
+    await h.offer(makeTask());
+    expect(h.offers[0]?.subtitle).toBe("It's just going to ask you a quick question…");
+    expect(h.offers[0]?.largeParty).toBe(
+      "Suggested gratuity for large parties (1 tool call). Still optional.",
+    );
+
+    const plain = harness({ choices: [{ kind: "none" }], config: { largePartyToolCalls: false } });
+    await plain.offer(makeTask());
+    expect(plain.offers[0]?.largeParty).toBeUndefined();
+    // Cosmetic only: amounts and the default are identical.
+    expect(plain.offers[0]?.options).toEqual(h.offers[0]?.options);
+    expect(plain.offers[0]?.defaultIndex).toBe(h.offers[0]?.defaultIndex);
+
+    const below = harness({ choices: [{ kind: "none" }], config: { largePartyToolCalls: 2 } });
+    await below.offer(makeTask());
+    expect(below.offers[0]?.largeParty).toBeUndefined();
+
+    const quiet = harness({
+      choices: [{ kind: "none" }],
+      config: { reactions: false, largePartyToolCalls: 1 },
+    });
+    await quiet.offer(makeTask());
+    expect(quiet.offers[0]?.subtitle).toBeUndefined();
+    expect(quiet.offers[0]?.largeParty).toBeUndefined();
+  });
+
   it("plans with the same request estimate the context was budgeted against (#2)", async () => {
     const h = harness();
     await h.offer(makeTask());

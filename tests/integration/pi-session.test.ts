@@ -316,6 +316,23 @@ describe("AgentGratuity in a real Pi session", () => {
     expect(h.tipScreens).toHaveLength(1);
   });
 
+  it("/gratuity-receipt copies the latest receipt without the insider tip (#7)", async () => {
+    h = await createHarness({ script: { tipKeys: [[ENTER]], confirm: [true] } });
+    await h.session.prompt("/gratuity-receipt");
+    expect(h.notifications.join(" ")).toMatch(/No receipt to share/);
+    h.server.enqueue(...TASK_REPLIES, REVIEW_REPLY);
+    await h.session.prompt("task");
+    await h.settle();
+    await h.session.prompt("/gratuity-receipt");
+    expect(h.clipboard).toHaveLength(1);
+    const text = h.clipboard[0]!;
+    expect(text.startsWith("```text\n")).toBe(true);
+    expect(text).toContain("GRATUITY RECEIPT");
+    expect(text).not.toContain("\x1b[");
+    expect(text).not.toContain("TIP [");
+    expect(h.notifications.join(" ")).toMatch(/copied to the clipboard/);
+  });
+
   it("registers every slash command", () => {
     return createHarness().then((created) => {
       h = created;
@@ -329,6 +346,7 @@ describe("AgentGratuity in a real Pi session", () => {
         "gratuity-disable",
         "gratuity-config",
         "gratuity-help",
+        "gratuity-receipt",
       ]) {
         expect(names).toContain(cmd);
       }

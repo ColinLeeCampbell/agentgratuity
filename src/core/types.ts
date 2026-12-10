@@ -82,13 +82,18 @@ export interface GratuityConfig {
    * The insider tip itself is included at every amount.
    */
   perks: PerkThresholds;
-  /** Show the agent's canned reactions. */
+  /** Show the agent's canned reactions (also gates the tip screen's deadpan extras). */
   reactions: boolean;
   /**
    * Reasoning for the insider tip. Applied only on APIs whose output cap already includes
    * reasoning tokens (the OpenAI Responses family); elsewhere it stays off. Default "off".
    */
   insiderTipReasoning: InsiderTipReasoning;
+  /**
+   * Tool calls at which the tip screen notes a "large party". Purely cosmetic: it changes no
+   * amount and no default. false hides it.
+   */
+  largePartyToolCalls: number | false;
 }
 
 /** Reasoning effort for the insider-tip request. "off" sends none. */
