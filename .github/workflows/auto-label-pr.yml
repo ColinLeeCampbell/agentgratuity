@@ -1,0 +1,25 @@
+name: Auto Label PR
+on:
+  # Runs with the base repository's permissions so fork PRs can be labelled.
+  # The labeler only reads the list of changed files; it never checks out or runs PR code.
+  pull_request_target:
+
+permissions:
+  contents: read
+
+jobs:
+  auto-label:
+    name: Assign labels
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
+        with:
+          # Include paths starting with a dot (e.g. .github)
+          dot: true
+          # Remove labels when matching files are reverted or no longer changed by the PR
+          sync-labels: true

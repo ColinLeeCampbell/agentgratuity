@@ -1,0 +1,48 @@
+name: Bug report
+description: Something is wrong, for example a wrong amount, an unexpected prompt, or tokens spent when they should not be.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. If this is a security problem (tokens spent without approval, budget exceeded, transcript leaked, prompt injection), **do not file it here**. Use [private vulnerability reporting](https://github.com/ColinLeeCampbell/agentgratuity/security/advisories/new) instead.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Include the receipt or `/gratuity-history` output if relevant. Remove anything private.
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: AgentGratuity version, Pi version, Node version.
+      placeholder: "agentgratuity 0.1.0, pi 1.8.0, node 24.1.0"
+    validations:
+      required: true
+  - type: input
+    id: provider
+    attributes:
+      label: Provider, API, and model
+      placeholder: "anthropic / anthropic-messages / <model id>"
+  - type: textarea
+    id: config
+    attributes:
+      label: Config changes
+      description: Any settings you changed from the defaults (`~/.pi/agent/agentgratuity/config.json`).
+      render: json
+  - type: dropdown
+    id: source
+    attributes:
+      label: How did you find it?
+      options:
+        - Seen in a real session
+        - Reading the code (not reproduced yet)

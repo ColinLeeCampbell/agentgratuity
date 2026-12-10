@@ -1,0 +1,13 @@
+#!/bin/sh
+# Format staged files with Prettier and re-stage them.
+# Enable with: git config core.hooksPath .githooks
+#
+# Only staged files are touched, so unrelated work in progress is never staged.
+# Partially staged files are formatted whole and re-staged whole.
+set -e
+
+files=$(git diff --cached --name-only --diff-filter=ACMR -z | xargs -0 -r printf '%s\n')
+[ -z "$files" ] && exit 0
+
+printf '%s\n' "$files" | tr '\n' '\0' | xargs -0 npx --no-install prettier --write --ignore-unknown --log-level warn
+printf '%s\n' "$files" | tr '\n' '\0' | xargs -0 git add --

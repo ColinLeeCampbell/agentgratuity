@@ -314,14 +314,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the Pi API research, lifecycle decisi
 
 ## Contributing
 
-Issues and pull requests are welcome.
-
-- Run `npm run check` before submitting.
-- Keep harness-specific code in `src/adapters/<harness>/`. `src/core`, `src/review`, and `src/storage` must not import harness packages.
-- New behaviour needs tests. Anything that could spend tokens needs a test proving it doesn't happen without approval.
-- Never fabricate usage, cost, or insider tips. When data is missing, display "not reported".
-- Reactions may tease; they must never make service worse for people who decline.
-- Keep the tone deadpan.
+Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks, commit conventions, and project rules. Report security issues privately, as described in [SECURITY.md](SECURITY.md).
 
 ## Roadmap
 
