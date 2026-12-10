@@ -9,6 +9,7 @@ import {
   type TipChoice,
   type TipOffer,
 } from "../../src/controller.ts";
+import { estimateRequestTokens, withSafetyMargin } from "../../src/core/budget.ts";
 import { TaskRegistry } from "../../src/core/lifecycle.ts";
 import type { PerkQuote, PerkTier } from "../../src/core/perks.ts";
 import type { GratuityConfig, GratuityReceipt } from "../../src/core/types.ts";
@@ -32,6 +33,8 @@ interface Harness {
   offers: TipOffer[];
   confirmations: ConfirmationSummary[];
   notices: string[];
+  /** Error text passed to each custom prompt (undefined on the first ask). */
+  customErrors: (string | undefined)[];
   presentations: ReceiptPresentation[];
   grants: PerkTier[];
   /** Offer like the adapter does: the task is always remembered first. */
@@ -59,6 +62,7 @@ function harness(
     offers: [],
     confirmations: [],
     notices: [],
+    customErrors: [],
     presentations: [],
     grants: [],
   } as unknown as Harness;
@@ -67,7 +71,10 @@ function harness(
       h.offers.push(offer);
       return choices.shift() ?? { kind: "none" };
     },
-    promptCustom: async () => custom.shift(),
+    promptCustom: async (_offer, error) => {
+      h.customErrors.push(error);
+      return custom.shift();
+    },
     confirm: async (summary) => {
       h.confirmations.push(summary);
       return opts.confirm ?? true;
@@ -255,12 +262,68 @@ describe("GratuityController", () => {
     expect(h.notices[0]).toMatch(/unsupported API/);
   });
 
-  it("refuses budgets too small to review and spends nothing", async () => {
-    const h = harness({ choices: [{ kind: "custom" }], custom: ["300"], config: { minGratuityTokens: 1 } });
+  it("re-asks when a custom amount is too small for an insider tip", async () => {
+    const h = harness({
+      choices: [{ kind: "custom" }],
+      custom: ["300 tokens", "4k"],
+      config: { minGratuityTokens: 1 },
+    });
     const r = await h.offer(makeTask());
-    expect(h.requests).toHaveLength(0);
-    expect(r?.status).toBe("declined");
-    expect(h.notices.join(" ")).toMatch(/No tokens were spent/);
+    expect(h.customErrors[1]).toMatch(/too small to fit an insider tip/);
+    expect(h.requests).toHaveLength(1);
+    expect(r).toMatchObject({ status: "completed", requestedTokens: 4000 });
+  });
+
+  it("an infeasible custom amount is not a decline (#3)", async () => {
+    const h = harness({
+      choices: [{ kind: "preset", index: 1 }, { kind: "custom" }],
+      custom: ["300 tokens", "300 tokens", "300 tokens"],
+      config: { minGratuityTokens: 1 },
+    });
+    await h.offer(makeTask({ taskId: "s:tipped" }));
+    const task = makeTask({ taskId: "s:tiny" });
+    const r = await h.offer(task);
+    expect(r).toBeUndefined();
+    expect(h.requests).toHaveLength(1);
+    expect(h.receipts.map((x) => x.status)).toEqual(["completed"]);
+    expect(h.registry.status(task.taskId)).toBe("eligible");
+    expect(h.notices.join(" ")).toMatch(/No tokens were spent, and no decline was recorded/);
+    expect(h.notices.join(" ")).not.toMatch(/Morale|manager/);
+    expect(h.controller.flow.state).toBe("IDLE");
+  });
+
+  it("typing 0 as a custom amount is still a decline", async () => {
+    const h = harness({ choices: [{ kind: "custom" }], custom: ["0"] });
+    expect((await h.offer(makeTask()))?.status).toBe("declined");
+  });
+
+  it("skips the automatic prompt when no preset is feasible, but not /gratuity (#1)", async () => {
+    // Basis 3,000: presets are 540 / 600 / 750 tokens, all below the ~1,100-token floor.
+    const small = (taskId: string) => {
+      const t = makeTask({ taskId });
+      t.usage = { ...t.usage, input: 2500, output: 500, total: 3000 };
+      return t;
+    };
+    const auto = harness();
+    expect(auto.controller.autoPromptEligible(small("s:a")).ok).toBe(true);
+    expect(await auto.offer(small("s:a"), "auto")).toBeUndefined();
+    expect(auto.offers).toHaveLength(0);
+    expect(auto.receipts).toHaveLength(0);
+    expect(auto.controller.flow.state).toBe("IDLE");
+
+    const manual = harness({ choices: [{ kind: "none" }] });
+    await manual.offer(small("s:m"), "manual");
+    expect(manual.offers).toHaveLength(1);
+    expect(manual.offers[0]?.options.every((o) => !o.feasible)).toBe(true);
+  });
+
+  it("plans with the same request estimate the context was budgeted against (#2)", async () => {
+    const h = harness();
+    await h.offer(makeTask());
+    const req = h.requests[0]!;
+    expect(h.confirmations[0]?.estimatedInputTokens).toBe(
+      withSafetyMargin(estimateRequestTokens({ systemPrompt: req.systemPrompt, userPrompt: req.userPrompt })),
+    );
   });
 
   it("records failed inference with whatever usage was reported", async () => {

@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- The automatic prompt no longer opens when every preset is too small to fund an insider tip. `/gratuity` still opens for those tasks. ([#1](https://github.com/ColinLeeCampbell/agentgratuity/issues/1))
+- Request planning now counts the fixed per-request overhead, so the input estimate and output cap match the budget the context was trimmed to. ([#2](https://github.com/ColinLeeCampbell/agentgratuity/issues/2))
+- A custom amount too small for an insider tip is now explained and asked again, instead of being recorded as a decline that reset your tip streak. Running out of attempts records nothing. ([#3](https://github.com/ColinLeeCampbell/agentgratuity/issues/3))
+
 ## [0.1.0] - 2026-12-07
 
 ### Added
