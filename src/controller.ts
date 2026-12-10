@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   AuthorizedBudget,
   type BudgetModel,
+  estimateRequestTokens,
   estimateTextTokens,
   inputAllowance,
   planReview,
@@ -206,18 +207,24 @@ export class GratuityController {
     try {
       const transcript = this.deps.transcript(task);
       const offer = this.buildOffer(task, target, transcript, config, basis);
-      const selection = await this.select(offer);
+      // An automatic prompt with every preset disabled is all friction and no service.
+      // Manual /gratuity still opens, so a custom amount and the reasons stay reachable.
+      if (trigger === "auto" && !offer.options.some((o) => o.feasible)) return undefined;
+
+      const plan = (selection: Exclude<GratuitySelection, { kind: "none" }>) =>
+        this.planSelection(selection, basis, transcript, target.budgetModel, config);
+      const selection = await this.select(offer, plan);
+      // Ran out of custom attempts: the user never declined, so nothing is recorded.
+      if (!selection) return undefined;
       if (selection.kind === "none") return await this.decline(task, target, config, basis);
 
-      const amount = calculateGratuity(basis, selection, config);
-      if (!amount) return await this.decline(task, target, config, basis);
-      const tier = tierFor(effectivePercent(amount.requestedTokens, basis, amount.percentage), config.perks);
-
-      const prepared = this.prepare(amount.requestedTokens, transcript, target.budgetModel, tier);
-      if (!prepared.ok) {
-        ui.notify(`Gratuity not processed: ${prepared.detail} No tokens were spent.`, "warning");
-        return await this.decline(task, target, config, basis, amount);
+      const planned = plan(selection);
+      if (!planned.ok) {
+        // Validated in select(), so this is a safety net. Trying to tip is not declining.
+        ui.notify(`Gratuity not processed: ${planned.detail} No tokens were spent.`, "warning");
+        return undefined;
       }
+      const { amount, tier, prepared } = planned;
 
       if (config.requireConfirmation) {
         const summary: ConfirmationSummary = {
@@ -254,7 +261,7 @@ export class GratuityController {
             runReview({
               port: target.port,
               budget,
-              systemPrompt: insiderTipSystemPrompt(tier.insiderTips),
+              systemPrompt: prepared.systemPrompt,
               userPrompt: prepared.userPrompt,
               outputCap: prepared.plan.outputCap,
               timeoutMs: config.requestTimeoutMs,
@@ -380,6 +387,29 @@ export class GratuityController {
     }
   }
 
+  /** Turn a selection into an amount, perk tier, and request plan. Pure; no inference. */
+  private planSelection(
+    selection: Exclude<GratuitySelection, { kind: "none" }>,
+    basis: number,
+    transcript: TranscriptItem[],
+    model: BudgetModel,
+    config: GratuityConfig,
+  ):
+    | {
+        ok: true;
+        amount: GratuityAmount;
+        tier: PerkTier;
+        prepared: Extract<ReturnType<GratuityController["prepare"]>, { ok: true }>;
+      }
+    | { ok: false; detail: string } {
+    const amount = calculateGratuity(basis, selection, config);
+    if (!amount) return { ok: false, detail: "That amount is not a valid gratuity." };
+    const tier = tierFor(effectivePercent(amount.requestedTokens, basis, amount.percentage), config.perks);
+    const prepared = this.prepare(amount.requestedTokens, transcript, model, tier);
+    if (!prepared.ok) return prepared;
+    return { ok: true, amount, tier, prepared };
+  }
+
   /** Select context for a budget and plan the insider-tip request. Pure; no inference. */
   prepare(
     authorizedTokens: number,
@@ -389,12 +419,14 @@ export class GratuityController {
   ):
     | {
         ok: true;
+        systemPrompt: string;
         userPrompt: string;
         truncated: boolean;
         plan: Extract<ReturnType<typeof planReview>, { ok: true }>;
       }
     | { ok: false; detail: string } {
-    const systemTokens = estimateTextTokens(insiderTipSystemPrompt(tier.insiderTips));
+    const systemPrompt = insiderTipSystemPrompt(tier.insiderTips);
+    const systemTokens = estimateTextTokens(systemPrompt);
     const allowance = inputAllowance(authorizedTokens, model) - systemTokens;
     const context = buildReviewContext(transcript, allowance);
     if (!context) {
@@ -403,13 +435,24 @@ export class GratuityController {
         detail: `${authorizedTokens.toLocaleString("en-US")} tokens is too small to fit an insider tip.`,
       };
     }
-    const raw = systemTokens + context.estimatedTokens;
+    // Same estimate the context builder budgeted against, request overhead included.
+    const raw = estimateRequestTokens({ systemPrompt, userPrompt: context.userPrompt });
     const plan = planReview(authorizedTokens, raw, model);
     if (!plan.ok) return { ok: false, detail: plan.detail };
-    return { ok: true, userPrompt: context.userPrompt, truncated: context.truncated, plan };
+    return { ok: true, systemPrompt, userPrompt: context.userPrompt, truncated: context.truncated, plan };
   }
 
-  private async select(offer: TipOffer): Promise<GratuitySelection> {
+  /**
+   * Ask for a selection. Custom amounts are checked with `plan` so an amount too small for an
+   * insider tip is explained and re-asked rather than treated as a decline. Resolves undefined
+   * when the attempts run out: the user tried to tip, so that is not a decline either.
+   */
+  private async select(
+    offer: TipOffer,
+    plan: (
+      selection: Exclude<GratuitySelection, { kind: "none" }>,
+    ) => { ok: true } | { ok: false; detail: string },
+  ): Promise<GratuitySelection | undefined> {
     const { ui } = this.deps;
     const choice = await ui.chooseTip(offer);
     if (choice.kind === "none") return { kind: "none" };
@@ -423,11 +466,17 @@ export class GratuityController {
       const text = await ui.promptCustom(offer, error);
       if (text === undefined) return { kind: "none" };
       const parsed = parseCustomGratuity(text);
-      if (parsed.ok) return parsed.selection;
-      error = parsed.error;
+      if (!parsed.ok) {
+        error = parsed.error;
+        continue;
+      }
+      if (parsed.selection.kind === "none") return parsed.selection;
+      const planned = plan(parsed.selection);
+      if (planned.ok) return parsed.selection;
+      error = `${planned.detail} Enter a larger amount, or press Esc for no tip.`;
     }
-    ui.notify("No valid custom gratuity entered. No tip was left.", "info");
-    return { kind: "none" };
+    ui.notify("No valid custom gratuity entered. No tokens were spent, and no decline was recorded.", "info");
+    return undefined;
   }
 
   private async decline(
