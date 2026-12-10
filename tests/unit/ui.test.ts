@@ -1,3 +1,5 @@
+import { confirmationText } from "../../src/adapters/pi/ui.ts";
+import { NO_PERKS } from "../../src/core/perks.ts";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { describe, expect, it } from "vitest";
 import type { TipChoice } from "../../src/controller.ts";
@@ -209,5 +211,27 @@ describe("statistics", () => {
     expect(history).toContain("+memory +thinking");
     expect(renderHistory([], plainStyle)[0]).toMatch(/No gratuity receipts/);
     expect(HELP_LINES.join("\n")).toContain("/gratuity-config");
+  });
+});
+
+describe("confirmationText reasoning line (#5)", () => {
+  const summary = {
+    amount: { requestedTokens: 6000, unclampedTokens: 6000 },
+    provider: "openai",
+    model: "m",
+    outputCap: 3000,
+    estimatedInputTokens: 2000,
+    contextTruncated: false,
+    tier: { insiderTips: 1, memoryRetention: false, thinkingBoost: false },
+    perks: NO_PERKS,
+  };
+  it("says reasoning is inside the cap, or why it is off", () => {
+    expect(confirmationText({ ...summary, reasoning: "low" }, false)).toContain(
+      "Reasoning: low (counted inside the output cap",
+    );
+    expect(confirmationText({ ...summary, reasoningUnavailable: "why" }, false)).toContain(
+      "Reasoning: off (why)",
+    );
+    expect(confirmationText(summary, false)).not.toContain("Reasoning");
   });
 });

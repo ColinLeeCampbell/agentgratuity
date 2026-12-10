@@ -91,7 +91,9 @@ export class PiRuntime {
       },
       resolveTarget: () => {
         const ctx = this.flowCtx;
-        return ctx ? resolveReviewTarget(ctx) : { ok: false, reason: "no active session." };
+        return ctx
+          ? resolveReviewTarget(ctx, this.config.insiderTipReasoning)
+          : { ok: false, reason: "no active session." };
       },
       transcript: (task) => this.transcript(task),
       persist: {

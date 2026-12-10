@@ -19,6 +19,7 @@ export const DEFAULT_CONFIG: Readonly<GratuityConfig> = Object.freeze({
   requireConfirmation: true,
   perks: Object.freeze({ memoryRetention: 20, thinkingBoost: 25, extraInsiderTips: 25 }) as PerkThresholds,
   reactions: true,
+  insiderTipReasoning: "off",
 });
 
 const PERK_KEYS = ["memoryRetention", "thinkingBoost", "extraInsiderTips"] as const;
@@ -141,6 +142,12 @@ export function validateConfig(raw: unknown): ConfigValidation {
         if (!(PERK_KEYS as readonly string[]).includes(key)) warnings.push(`Unknown perk "${key}" ignored.`);
       }
     }
+  }
+  if (raw.insiderTipReasoning !== undefined) {
+    const levels = ["off", "minimal", "low", "medium", "high", "xhigh"];
+    if (typeof raw.insiderTipReasoning === "string" && levels.includes(raw.insiderTipReasoning))
+      config.insiderTipReasoning = raw.insiderTipReasoning as GratuityConfig["insiderTipReasoning"];
+    else warnings.push(`"insiderTipReasoning" must be one of ${levels.join(", ")}; using "off".`);
   }
   if (raw.gratuityBasis !== undefined) {
     if (raw.gratuityBasis === "fresh" || raw.gratuityBasis === "all")

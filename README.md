@@ -199,7 +199,8 @@ Settings live in `~/.pi/agent/agentgratuity/config.json` (Pi's agent directory; 
   "requestTimeoutMs": 120000,
   "requireConfirmation": true,
   "perks": { "memoryRetention": 20, "thinkingBoost": 25, "extraInsiderTips": 25 },
-  "reactions": true
+  "reactions": true,
+  "insiderTipReasoning": "off"
 }
 ```
 
@@ -222,6 +223,7 @@ Settings live in `~/.pi/agent/agentgratuity/config.json` (Pi's agent directory; 
 | `perks.thinkingBoost` | Percentage that unlocks extra thinking on the next task, or `false` |
 | `perks.extraInsiderTips` | Percentage that allows up to three insider tips, or `false` |
 | `reactions` | Show the agent's reactions |
+| `insiderTipReasoning` | `"off"` (default), `"minimal"`, `"low"`, `"medium"`, `"high"`, or `"xhigh"`. Reasoning for the insider tip, applied only on `openai-responses`, `azure-openai-responses`, and `openai-codex-responses`, where `max_output_tokens` includes reasoning, so the cap still holds. On other APIs it stays off and the confirmation says why. With reasoning on, an insider tip needs at least 1,024 output tokens, so small gratuities may become unavailable |
 
 An invalid value is replaced by its default with a warning; the rest of the file still applies. Automatic prompts are skipped when Pi is not in interactive TUI mode, when stdout is not a terminal, when `CI` is set, or when `AGENTGRATUITY_DISABLE=1`.
 
@@ -263,7 +265,7 @@ Tokens are not transferable assets. A gratuity authorizes additional inference o
 
 | | Enforced? |
 |---|---|
-| **Output tokens** | **Yes.** The provider stops at the output cap (includes reasoning on OpenAI-family models). Reasoning is not requested for the insider tip, so no thinking budget is added on top of the cap. |
+| **Output tokens** | **Yes.** The provider stops at the output cap (includes reasoning on OpenAI-family models). By default reasoning is not requested for the insider tip, so no thinking budget is added on top of the cap. `insiderTipReasoning` turns it on only for the OpenAI Responses APIs, where the cap already includes reasoning. |
 | **Number of requests** | **Yes.** Exactly one, no retries. Unused allowance is reported, never spent. |
 | **Input tokens** | **No.** Estimated before sending (conservatively), and the context is trimmed to fit. Tokenizers vary; any overage is shown on the receipt as "Over budget". |
 | **Cost** | **No.** An upper-bound estimate from catalog prices. If prices are unknown, the screen says so. |

@@ -53,7 +53,16 @@ export interface CostRates {
 export interface BudgetModel {
   contextWindow: number;
   maxTokens: number;
+  /**
+   * Smallest useful output cap for this request. Defaults to MIN_OUTPUT_TOKENS; higher when
+   * reasoning shares the cap, so thinking cannot crowd out the answer.
+   */
+  minOutputTokens?: number;
   cost?: CostRates & { tiers?: CostRates[] };
+}
+
+function minOutput(model: BudgetModel): number {
+  return positiveOr(model.minOutputTokens, MIN_OUTPUT_TOKENS);
 }
 
 function positiveOr(value: number | undefined, fallback: number): number {
@@ -67,7 +76,7 @@ function positiveOr(value: number | undefined, fallback: number): number {
 export function inputAllowance(authorizedTokens: number, model: BudgetModel): number {
   const modelMaxOutput = positiveOr(model.maxTokens, Number.MAX_SAFE_INTEGER);
   const reserve = Math.min(
-    Math.max(MIN_OUTPUT_TOKENS, Math.floor(authorizedTokens * OUTPUT_SHARE)),
+    Math.max(minOutput(model), Math.floor(authorizedTokens * OUTPUT_SHARE)),
     modelMaxOutput,
   );
   const byBudget = authorizedTokens - reserve;
@@ -99,8 +108,9 @@ export function planReview(
   const contextWindow = positiveOr(model.contextWindow, Number.MAX_SAFE_INTEGER);
   const modelMaxOutput = positiveOr(model.maxTokens, Number.MAX_SAFE_INTEGER);
 
+  const minOutputTokens = minOutput(model);
   const byWindow = contextWindow - estimatedInputTokens - CONTEXT_WINDOW_MARGIN;
-  if (byWindow < MIN_OUTPUT_TOKENS) {
+  if (byWindow < minOutputTokens) {
     return {
       ok: false,
       reason: "context-window-too-small",
@@ -109,11 +119,11 @@ export function planReview(
   }
   const byBudget = authorizedTokens - estimatedInputTokens;
   const outputCap = Math.min(byBudget, modelMaxOutput, byWindow);
-  if (outputCap < MIN_OUTPUT_TOKENS) {
+  if (outputCap < minOutputTokens) {
     return {
       ok: false,
       reason: "budget-too-small",
-      detail: `A ${authorizedTokens}-token budget leaves fewer than ${MIN_OUTPUT_TOKENS} output tokens after ~${estimatedInputTokens} input tokens.`,
+      detail: `A ${authorizedTokens}-token budget leaves fewer than ${minOutputTokens} output tokens after ~${estimatedInputTokens} input tokens.`,
     };
   }
   const plan: ReviewPlan = { ok: true, authorizedTokens, estimatedInputTokens, outputCap };
