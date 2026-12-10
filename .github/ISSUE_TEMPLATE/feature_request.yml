@@ -1,0 +1,30 @@
+name: Feature request
+description: Suggest an idea. For anything big, let's discuss it before you write code.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please check the [Roadmap](https://github.com/ColinLeeCampbell/agentgratuity#roadmap) first: some ideas are deliberately out of scope for now.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What should happen? Settings, commands, and UI text are all welcome.
+    validations:
+      required: true
+  - type: checkboxes
+    id: principles
+    attributes:
+      label: Ground rules
+      options:
+        - label: Nothing in this spends tokens without explicit approval.
+          required: true
+        - label: Declining stays free and never makes service worse.
+          required: true

@@ -1,0 +1,54 @@
+# Configuration for GitHub Labeler Action
+# https://github.com/actions/labeler
+
+T-documentation:
+  - changed-files:
+      - any-glob-to-any-file: ["**/*.md"]
+
+T-core:
+  - changed-files:
+      - any-glob-to-any-file: ["src/core/**/*", "src/controller.ts", "src/index.ts"]
+
+T-review:
+  - changed-files:
+      - any-glob-to-any-file: ["src/review/**/*"]
+
+T-adapter-pi:
+  - changed-files:
+      - any-glob-to-any-file: ["src/adapters/pi/**/*", "extensions/**/*"]
+
+T-ui:
+  - changed-files:
+      - any-glob-to-any-file: ["src/ui/**/*"]
+
+T-reactions:
+  - changed-files:
+      - any-glob-to-any-file: ["src/reactions/**/*"]
+
+T-storage:
+  - changed-files:
+      - any-glob-to-any-file: ["src/storage/**/*"]
+
+T-test:
+  - changed-files:
+      - any-glob-to-any-file: ["tests/**/*", "vitest.config.ts"]
+
+T-CI:
+  - changed-files:
+      - any-glob-to-any-file: [".github/**/*", ".githooks/**/*"]
+
+T-config:
+  - changed-files:
+      - any-glob-to-any-file:
+          [
+            "package.json",
+            "package-lock.json",
+            "tsconfig.json",
+            "eslint.config.js",
+            ".prettierrc.json",
+            ".prettierignore",
+          ]
+
+T-security:
+  - changed-files:
+      - any-glob-to-any-file: ["SECURITY.md"]
