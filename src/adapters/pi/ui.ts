@@ -4,6 +4,7 @@ import { matchesKey, truncateToWidth } from "@earendil-works/pi-tui";
 import {
   type ConfirmationSummary,
   type GratuityUI,
+  type PerkConfirmation,
   type ReceiptPresentation,
   type TipChoice,
   type TipOffer,
@@ -96,6 +97,34 @@ export function nudgeText(offer: TipOffer): string {
   return `Service complete (${formatTokens(offer.basisTokens)} tokens) · /gratuity to tip`;
 }
 
+/** Confirmation text for a perk bought on its own. Says plainly what is and is not included. */
+export function perkConfirmationText(c: PerkConfirmation, showCost: boolean): string {
+  const lines: string[] = [];
+  if (c.perk === "memoryRetention") {
+    const m = c.quote.memoryRetention;
+    if (!m.available) return `Memory retention: unavailable (${m.reason}).`;
+    lines.push(
+      `Memory retention: cache kept warm for ~${m.minutes} min, at most ${m.maxRefreshes} refresh${m.maxRefreshes === 1 ? "" : "es"}, billed per refresh.`,
+    );
+    if (showCost)
+      lines.push(
+        m.estimatedMaxCostUsd !== undefined
+          ? `Estimated cost (upper bound): ${formatUsd(m.estimatedMaxCostUsd)}`
+          : "Cost could not be determined. Refreshes may incur charges.",
+      );
+    lines.push("It ends when your next task starts. Refreshes you don't need are not made.");
+  } else {
+    const t = c.quote.thinkingBoost;
+    if (!t.available) return `Extra thinking: unavailable (${t.reason}).`;
+    lines.push(
+      `Extra thinking: your next task runs at ${t.to} instead of ${t.from}, then the level is restored.`,
+      "Its cost depends on the task and is not capped.",
+    );
+  }
+  lines.push("", "No insider tip is included. Nothing is sent to the model now.");
+  return lines.join("\n");
+}
+
 export interface PiUIOptions {
   showEstimatedCost: () => boolean;
   /** Aborted when the session shuts down. */
@@ -151,6 +180,14 @@ export class PiGratuityUI implements GratuityUI {
       {
         blockedKind: "permission",
       },
+    );
+  }
+
+  confirmPerk(confirmation: PerkConfirmation): Promise<boolean> {
+    return this.ctx.ui.confirm(
+      confirmation.perk === "memoryRetention" ? "Buy memory retention?" : "Buy extra thinking?",
+      perkConfirmationText(confirmation, this.options.showEstimatedCost()),
+      { blockedKind: "permission" },
     );
   }
 

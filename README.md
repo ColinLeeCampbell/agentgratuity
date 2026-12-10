@@ -169,6 +169,8 @@ pi -e ./agentgratuity/extensions/agentgratuity.ts
 | Command | Description |
 |---|---|
 | `/gratuity` | Open a gratuity prompt for the most recent completed task |
+| `/gratuity warm` | Buy memory retention on its own: no insider tip, confirmed with its cost estimate |
+| `/gratuity boost` | Buy extra thinking for your next task on its own: no insider tip, confirmed first |
 | `/gratuity-stats` | Lifetime compensation report |
 | `/gratuity-history [n]` | The last `n` receipts (default 10) |
 | `/gratuity-receipt [n]` | Copy receipt `n` (1 = latest) to the clipboard as a Markdown block for sharing. Receipt metadata only; the insider tip stays in your session |
@@ -251,6 +253,8 @@ Perks depend on the model:
 - **Extra thinking** needs a reasoning model that is not already at its highest level.
 
 When a perk is unavailable, the tip screen marks it `(n/a)`, the confirmation says why, and nothing is charged for it.
+
+You can also buy either perk without a tip: `/gratuity warm` or `/gratuity boost`. These always ask for confirmation, even with `requireConfirmation` off, and they respect perks you turned off in settings. Neither sends anything to the model at the time you buy it, and neither writes a gratuity receipt. Memory retention is still billed per refresh, and the boosted task costs whatever it costs.
 
 ## Token accounting
 

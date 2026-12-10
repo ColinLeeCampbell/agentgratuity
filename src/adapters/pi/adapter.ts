@@ -2,7 +2,8 @@ import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { getAgentDir, getMarkdownTheme } from "@earendil-works/pi-coding-agent";
 import { Container, Markdown, Spacer, Text } from "@earendil-works/pi-tui";
-import { GratuityController, type ReceiptPresentation } from "../../controller.ts";
+import { GratuityController, type ReceiptPresentation, type StandalonePerk } from "../../controller.ts";
+import type { PerkGrant } from "../../core/perks.ts";
 import { TaskRegistry, TaskTracker } from "../../core/lifecycle.ts";
 import type { CompletedTask, GratuityConfig, GratuityReceipt } from "../../core/types.ts";
 import type { ReviewOutcome } from "../../review/reviewer.ts";
@@ -86,6 +87,7 @@ export class PiRuntime {
         chooseTip: (offer) => this.ui().chooseTip(offer),
         promptCustom: (offer, error) => this.ui().promptCustom(offer, error),
         confirm: (summary) => this.ui().confirm(summary),
+        confirmPerk: (confirmation) => this.ui().confirmPerk(confirmation),
         withProgress: (message, work) => this.ui().withProgress(message, work),
         showReceipt: (receipt, outcome, presentation) =>
           this.ui().showReceipt(receipt, outcome, presentation),
@@ -210,6 +212,25 @@ export class PiRuntime {
           // Context went stale with the session; nothing more to report.
         }
       }
+      return undefined;
+    }
+  }
+
+  /** Buy one perk on its own (/gratuity warm, /gratuity boost). */
+  async offerPerk(ctx: ExtensionContext, perk: StandalonePerk): Promise<PerkGrant | undefined> {
+    if (this.controller.flow.busy) {
+      if (ctx.hasUI) ctx.ui.notify("A gratuity is already in progress.", "warning");
+      return undefined;
+    }
+    this.flowCtx = ctx;
+    try {
+      return await this.controller.offerPerk(perk);
+    } catch (error) {
+      if (ctx.hasUI)
+        ctx.ui.notify(
+          `AgentGratuity error: ${error instanceof Error ? error.message : String(error)}`,
+          "error",
+        );
       return undefined;
     }
   }

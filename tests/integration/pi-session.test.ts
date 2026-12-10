@@ -365,6 +365,50 @@ describe("AgentGratuity perks in a real Pi session", () => {
     usage: { input: 500, output: 400, cacheRead: 30000, cacheWrite: 200 },
   };
 
+  it("/gratuity warm and /gratuity boost buy one perk each, with no insider tip (#6)", async () => {
+    h = await createHarness({
+      model: PERK_MODEL,
+      config: { autoPrompt: false },
+      script: { confirm: [true, true] },
+    });
+    h.server.enqueue(...TASK_REPLIES);
+    await h.session.prompt("first task");
+    await h.settle();
+    const before = h.server.requests.length;
+
+    await h.session.prompt("/gratuity warm");
+    expect(h.runtime.perks.state.memory).toBeDefined();
+    expect(h.session.thinkingLevel).toBe("off");
+    expect(h.statuses.get("agentgratuity")).toBe("⚡ memory");
+
+    await h.session.prompt("/gratuity boost");
+    expect(h.session.thinkingLevel).toBe("low");
+    expect(h.statuses.get("agentgratuity")).toBe("⚡ memory · +thinking (low)");
+
+    // No insider-tip request and no gratuity receipt.
+    expect(h.server.requests).toHaveLength(before);
+    expect(await receiptsOnDisk(h.dataDir)).toHaveLength(0);
+    expect(await h.cacheWarmingDecision("stop")).toBe("warm");
+
+    // Buying again while it is active is refused before any confirmation.
+    await h.session.prompt("/gratuity warm");
+    expect(h.notifications.join(" ")).toMatch(/memory retention is already active/);
+  });
+
+  it("/gratuity warm asks first and declining grants nothing", async () => {
+    h = await createHarness({
+      model: PERK_MODEL,
+      config: { autoPrompt: false },
+      script: { confirm: [false] },
+    });
+    h.server.enqueue(...TASK_REPLIES);
+    await h.session.prompt("first task");
+    await h.settle();
+    await h.session.prompt("/gratuity warm");
+    expect(h.runtime.perks.state.memory).toBeUndefined();
+    expect(await h.cacheWarmingDecision("stop")).toBe("stop");
+  });
+
   it("25% buys memory retention and extra thinking for the next task, then restores everything", async () => {
     h = await createHarness({
       model: PERK_MODEL,

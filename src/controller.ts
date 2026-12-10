@@ -28,6 +28,7 @@ import { basisTokens } from "./core/usage.ts";
 import { type TranscriptItem, buildReviewContext } from "./review/context.ts";
 import {
   INSIDER_OPENERS,
+  PERK_ONLY,
   TIP_SCREEN_SUBTITLES,
   type Random,
   declineReaction,
@@ -86,6 +87,15 @@ export interface ConfirmationSummary {
   reasoningUnavailable?: string;
 }
 
+/** A perk bought on its own (/gratuity warm, /gratuity boost). */
+export type StandalonePerk = "memoryRetention" | "thinkingBoost";
+
+export interface PerkConfirmation {
+  perk: StandalonePerk;
+  /** The current quote; `quote[perk]` is available when this is asked. */
+  quote: PerkQuote;
+}
+
 /** How a receipt is presented: the agent's reaction and the insider-tip opener. */
 export interface ReceiptPresentation {
   reaction?: string;
@@ -100,6 +110,8 @@ export interface GratuityUI {
   /** Ask for a custom amount; undefined when dismissed. */
   promptCustom(offer: TipOffer, error?: string): Promise<string | undefined>;
   confirm(summary: ConfirmationSummary): Promise<boolean>;
+  /** Confirm a standalone perk and its cost. Always asked, whatever requireConfirmation says. */
+  confirmPerk?(confirmation: PerkConfirmation): Promise<boolean>;
   /** Run cancellable work while showing progress. The signal aborts when the user cancels. */
   withProgress<T>(message: string, work: (signal: AbortSignal) => Promise<T>): Promise<T>;
   showReceipt(
@@ -353,6 +365,59 @@ export class GratuityController {
       await this.record(receipt, outcome, config, presentation);
       ui.showReceipt(receipt, outcome, presentation);
       return receipt;
+    } finally {
+      if (this.flow.state !== "IDLE") this.flow.transition("IDLE");
+    }
+  }
+
+  /**
+   * Buy one perk without an insider tip. No inference happens here: memory retention is billed
+   * per refresh by the harness, and extra thinking applies to the user's own next task.
+   * Resolves with what was granted, or undefined when nothing was.
+   */
+  async offerPerk(perk: StandalonePerk): Promise<PerkGrant | undefined> {
+    const { ui } = this.deps;
+    const config = this.deps.config();
+    const name = perk === "memoryRetention" ? "Memory retention" : "Extra thinking";
+    if (!config.enabled) {
+      ui.notify("AgentGratuity is disabled. Enable it with /gratuity-config set enabled true.", "info");
+      return undefined;
+    }
+    if (config.perks[perk] === false) {
+      ui.notify(`${name} is turned off in settings (perks.${perk}).`, "info");
+      return undefined;
+    }
+    if (this.flow.busy) {
+      ui.notify("A gratuity is already in progress.", "warning");
+      return undefined;
+    }
+    if (!this.deps.perks || !ui.confirmPerk) {
+      ui.notify(`${name} is not supported here.`, "info");
+      return undefined;
+    }
+    const quote = this.quotePerks();
+    const availability = quote[perk];
+    if (!availability.available) {
+      ui.notify(`${name} unavailable: ${availability.reason}.`, "info");
+      return undefined;
+    }
+
+    this.flow.transition("AWAITING_GRATUITY");
+    try {
+      if (!(await ui.confirmPerk({ perk, quote }))) return undefined;
+      const grant = this.grantPerks({
+        insiderTips: 0,
+        memoryRetention: perk === "memoryRetention",
+        thinkingBoost: perk === "thinkingBoost",
+      });
+      const granted = perk === "memoryRetention" ? grant.memoryRetention : grant.thinkingBoost;
+      if (!granted) {
+        const missed = grant.unavailable.find((u) => u.perk === perk);
+        ui.notify(`${name} not granted${missed ? `: ${missed.reason}` : ""}. Nothing was charged.`, "info");
+        return undefined;
+      }
+      if (config.reactions) ui.notify(pick(PERK_ONLY, this.random), "info");
+      return grant;
     } finally {
       if (this.flow.state !== "IDLE") this.flow.transition("IDLE");
     }

@@ -132,6 +132,7 @@ export class PiPerks implements PerkPort {
     if (!model) return { available: false, reason: "no model selected" };
     const mode = this.pi.getSettings().cacheWarming ?? "idle";
     if (mode !== "idle") return { available: false, reason: `Pi's cacheWarming setting is "${mode}"` };
+    if (this.memory) return { available: false, reason: "memory retention is already active" };
     if (this.warmingStopped) return { available: false, reason: COLD_WHILE_DECIDING };
     const last = lastAssistant(ctx);
     let warmCostUsd: number | undefined;

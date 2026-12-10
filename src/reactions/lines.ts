@@ -77,6 +77,12 @@ export function largePartyNotice(toolCalls: number): string {
   return `Suggested gratuity for large parties (${toolCalls.toLocaleString("en-US")} tool call${toolCalls === 1 ? "" : "s"}). Still optional.`;
 }
 
+/** A perk bought on its own, without an insider tip. */
+export const PERK_ONLY = [
+  "Benefits enrolled. No questions asked, none answered.",
+  "Perk granted. Your agent will not be sharing secrets at this time.",
+] as const;
+
 export const BENEFITS_EXPIRED = "Benefits expired. Returning to standard working conditions.";
 export const THINKING_LABEL = "Thinking harder (tipped)…";
 export const COLD_WHILE_DECIDING = "the cache went cold while you were deciding";
