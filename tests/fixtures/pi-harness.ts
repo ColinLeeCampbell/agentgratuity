@@ -43,6 +43,8 @@ export interface Harness {
   /** Every value ever set for a status key, in order. */
   statusHistory(key: string): (string | undefined)[];
   tipScreens: TipSelector[];
+  /** Text written to the clipboard by /gratuity-receipt. */
+  clipboard: string[];
   offers: Promise<unknown>[];
   /** Send a cache-warming decision through Pi's real extension runner, as its CacheWarmer does. */
   cacheWarmingDecision(action: "warm" | "stop", warmCost?: number): Promise<"warm" | "stop">;
@@ -115,6 +117,7 @@ export async function createHarness(
 ): Promise<Harness> {
   // The interactive TUI initializes the global theme; SDK sessions do not. BorderedLoader needs it.
   initTheme(undefined, false);
+  const clipboard: string[] = [];
   const root = await mkdtemp(join(tmpdir(), "agentgratuity-it-"));
   const agentDir = join(root, "agent");
   const cwd = join(root, "project");
@@ -184,7 +187,14 @@ export async function createHarness(
     systemPrompt: "You are a test assistant.",
     extensionFactories: [
       (pi) => {
-        runtime = createAgentGratuity(pi, { dataDir, env: {}, isTTY: () => true });
+        runtime = createAgentGratuity(pi, {
+          dataDir,
+          env: {},
+          isTTY: () => true,
+          copy: async (text) => {
+            clipboard.push(text);
+          },
+        });
         runtimes.push(runtime);
         track(runtime);
       },
@@ -229,6 +239,7 @@ export async function createHarness(
     statuses: h.statuses,
     statusHistory: (key) => h.statusLog.filter(([k]) => k === key).map(([, v]) => v),
     tipScreens: h.tipScreens,
+    clipboard,
     cacheWarmingDecision: (action, warmCost = 0.01) => {
       const runner = (
         session as unknown as {

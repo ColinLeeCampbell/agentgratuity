@@ -66,6 +66,7 @@ export const HELP_LINES = [
   "/gratuity            Open a gratuity prompt for the most recent completed task",
   "/gratuity-stats      Lifetime gratuity statistics",
   "/gratuity-history    Recent receipts (optional count, default 10)",
+  "/gratuity-receipt    Copy a receipt for sharing (1 = latest, the default)",
   "/gratuity-enable     Enable automatic prompts",
   "/gratuity-disable    Disable automatic prompts",
   "/gratuity-config     View settings; 'set <key> <value>' or 'reset' to change them",

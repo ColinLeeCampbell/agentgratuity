@@ -21,6 +21,7 @@ export const DEFAULT_CONFIG: Readonly<GratuityConfig> = Object.freeze({
   perks: Object.freeze({ memoryRetention: 20, thinkingBoost: 25, extraInsiderTips: 25 }) as PerkThresholds,
   reactions: true,
   insiderTipReasoning: "off",
+  largePartyToolCalls: 20,
 });
 
 const PERK_KEYS = ["memoryRetention", "thinkingBoost", "extraInsiderTips"] as const;
@@ -155,6 +156,15 @@ export function validateConfig(raw: unknown): ConfigValidation {
       config.autoPromptStyle = raw.autoPromptStyle;
     else warnings.push('"autoPromptStyle" must be "modal" or "status"; using "modal".');
   }
+  if (raw.largePartyToolCalls !== undefined) {
+    const value = raw.largePartyToolCalls;
+    if (value === false || (typeof value === "number" && Number.isInteger(value) && value >= 1))
+      config.largePartyToolCalls = value;
+    else
+      warnings.push(
+        `"largePartyToolCalls" must be a whole number of at least 1, or false; using ${String(DEFAULT_CONFIG.largePartyToolCalls)}.`,
+      );
+  }
   if (raw.gratuityBasis !== undefined) {
     if (raw.gratuityBasis === "fresh" || raw.gratuityBasis === "all")
       config.gratuityBasis = raw.gratuityBasis;
@@ -170,7 +180,7 @@ export function validateConfig(raw: unknown): ConfigValidation {
 
 /** Parse a single "key value" edit from /gratuity-config set. */
 export function parseConfigValue(key: string, value: string): unknown {
-  if (key.startsWith("perks.") && value.trim() === "off") return false;
+  if ((key.startsWith("perks.") || key === "largePartyToolCalls") && value.trim() === "off") return false;
   const trimmed = value.trim();
   if (key === "percentages") {
     return trimmed

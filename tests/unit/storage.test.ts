@@ -83,6 +83,15 @@ describe("perk thresholds", () => {
     expect(bad.warnings.join(" ")).toMatch(/"autoPromptStyle" must be "modal" or "status"/);
   });
 
+  it("validates largePartyToolCalls", () => {
+    expect(validateConfig({ largePartyToolCalls: false }).config.largePartyToolCalls).toBe(false);
+    expect(validateConfig({ largePartyToolCalls: 40 }).config.largePartyToolCalls).toBe(40);
+    const bad = validateConfig({ largePartyToolCalls: 0 });
+    expect(bad.config.largePartyToolCalls).toBe(20);
+    expect(bad.warnings.join(" ")).toMatch(/largePartyToolCalls/);
+    expect(parseConfigValue("largePartyToolCalls", "off")).toBe(false);
+  });
+
   it("never mutates the defaults", () => {
     validateConfig({ perks: { memoryRetention: false } });
     expect(DEFAULT_CONFIG.perks.memoryRetention).toBe(20);

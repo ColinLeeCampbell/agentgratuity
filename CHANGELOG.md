@@ -6,6 +6,8 @@
 
 - `insiderTipReasoning` (default `"off"`): opt-in reasoning for the insider tip on the OpenAI Responses APIs, where the output cap already includes reasoning tokens. Other APIs keep reasoning off, and the confirmation says why. ([#5](https://github.com/ColinLeeCampbell/agentgratuity/issues/5))
 - `autoPromptStyle: "status"`: instead of the tip screen, a footer hint (`Service complete (30,000 tokens) · /gratuity to tip`) that never blocks. ([#4](https://github.com/ColinLeeCampbell/agentgratuity/issues/4))
+- `/gratuity-receipt [n]` copies a receipt to the clipboard as a Markdown block, without the insider-tip text. ([#7](https://github.com/ColinLeeCampbell/agentgratuity/issues/7))
+- The tip screen gets a deadpan subtitle and, for tasks with many tool calls, a cosmetic "large party" notice (`largePartyToolCalls`, default 20). Neither changes amounts or the default choice. Both are hidden when `reactions` is off. ([#7](https://github.com/ColinLeeCampbell/agentgratuity/issues/7))
 
 ### Fixed
 

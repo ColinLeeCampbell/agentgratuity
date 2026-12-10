@@ -26,7 +26,15 @@ import type {
 } from "./core/types.ts";
 import { basisTokens } from "./core/usage.ts";
 import { type TranscriptItem, buildReviewContext } from "./review/context.ts";
-import { INSIDER_OPENERS, type Random, declineReaction, pick, tipReaction } from "./reactions/lines.ts";
+import {
+  INSIDER_OPENERS,
+  TIP_SCREEN_SUBTITLES,
+  type Random,
+  declineReaction,
+  largePartyNotice,
+  pick,
+  tipReaction,
+} from "./reactions/lines.ts";
 import { insiderTipSystemPrompt } from "./review/prompts.ts";
 import { type InferencePort, type ReviewOutcome, runReview } from "./review/reviewer.ts";
 
@@ -55,6 +63,10 @@ export interface TipOffer {
   showEstimatedCost: boolean;
   /** Which perks are available on this model right now. */
   perks: PerkQuote;
+  /** Deadpan line under the heading (reactions on). Never changes the options. */
+  subtitle?: string;
+  /** Cosmetic "large party" notice text (reactions on, threshold reached). */
+  largeParty?: string;
 }
 
 export interface ConfirmationSummary {
@@ -368,7 +380,7 @@ export class GratuityController {
     });
     let defaultIndex = options.findIndex((o) => o.percent === config.defaultPercentage);
     if (defaultIndex < 0) defaultIndex = 0;
-    return {
+    const offer: TipOffer = {
       task,
       basis: config.gratuityBasis,
       basisTokens: basis,
@@ -380,6 +392,13 @@ export class GratuityController {
       showEstimatedCost: config.showEstimatedCost,
       perks: this.quotePerks(),
     };
+    if (config.reactions) {
+      offer.subtitle = pick(TIP_SCREEN_SUBTITLES, this.random);
+      const toolCalls = transcript.filter((item) => item.kind === "tool").length;
+      if (config.largePartyToolCalls !== false && toolCalls >= config.largePartyToolCalls)
+        offer.largeParty = largePartyNotice(toolCalls);
+    }
+    return offer;
   }
 
   private get random(): Random {

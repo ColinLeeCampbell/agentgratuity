@@ -41,6 +41,8 @@ export interface AgentGratuityOptions {
   isTTY?: () => boolean;
   /** Random source for reactions (tests). */
   random?: () => number;
+  /** Clipboard writer for /gratuity-receipt (tests). Defaults to Pi's copyToClipboard. */
+  copy?: (text: string) => Promise<void>;
 }
 
 /** Per-extension-instance state. Pi creates a fresh instance per session runtime. */

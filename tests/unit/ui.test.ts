@@ -18,6 +18,20 @@ describe("renderTipScreen", () => {
     for (const line of lines) expect(visibleWidth(line)).toBeLessThanOrEqual(width);
   });
 
+  it.each([12, 30, 62])("fits width %i with a subtitle and a large-party notice", (width) => {
+    const offer = makeOffer({
+      subtitle: "Your agent has turned the terminal around to face you.",
+      largeParty: "Suggested gratuity for large parties (34 tool calls). Still optional.",
+    });
+    const lines = renderTipScreen(offer, 1, width, plainStyle);
+    for (const line of lines) expect(visibleWidth(line)).toBeLessThanOrEqual(width);
+    if (width === 62) {
+      const text = lines.join("\n");
+      expect(text).toContain("turned the terminal around");
+      expect(text).toContain("(34 tool calls)");
+    }
+  });
+
   it("shows usage, options, cost, and the no-tip option", () => {
     const text = renderTipScreen(makeOffer(), 1, 80, plainStyle).join("\n");
     for (const s of [

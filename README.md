@@ -171,6 +171,7 @@ pi -e ./agentgratuity/extensions/agentgratuity.ts
 | `/gratuity` | Open a gratuity prompt for the most recent completed task |
 | `/gratuity-stats` | Lifetime compensation report |
 | `/gratuity-history [n]` | The last `n` receipts (default 10) |
+| `/gratuity-receipt [n]` | Copy receipt `n` (1 = latest) to the clipboard as a Markdown block for sharing. Receipt metadata only; the insider tip stays in your session |
 | `/gratuity-enable` | Enable automatic prompts |
 | `/gratuity-disable` | Disable automatic prompts (`/gratuity` still works) |
 | `/gratuity-config` | View settings; `set <key> <value>` or `reset` |
@@ -201,7 +202,8 @@ Settings live in `~/.pi/agent/agentgratuity/config.json` (Pi's agent directory; 
   "requireConfirmation": true,
   "perks": { "memoryRetention": 20, "thinkingBoost": 25, "extraInsiderTips": 25 },
   "reactions": true,
-  "insiderTipReasoning": "off"
+  "insiderTipReasoning": "off",
+  "largePartyToolCalls": 20
 }
 ```
 
@@ -224,8 +226,9 @@ Settings live in `~/.pi/agent/agentgratuity/config.json` (Pi's agent directory; 
 | `perks.memoryRetention` | Percentage that unlocks memory retention, or `false` |
 | `perks.thinkingBoost` | Percentage that unlocks extra thinking on the next task, or `false` |
 | `perks.extraInsiderTips` | Percentage that allows up to three insider tips, or `false` |
-| `reactions` | Show the agent's reactions |
+| `reactions` | Show the agent's reactions and the tip screen's subtitle |
 | `insiderTipReasoning` | `"off"` (default), `"minimal"`, `"low"`, `"medium"`, `"high"`, or `"xhigh"`. Reasoning for the insider tip, applied only on `openai-responses`, `azure-openai-responses`, and `openai-codex-responses`, where `max_output_tokens` includes reasoning, so the cap still holds. On other APIs it stays off and the confirmation says why. With reasoning on, an insider tip needs at least 1,024 output tokens, so small gratuities may become unavailable |
+| `largePartyToolCalls` | Tool calls at which the tip screen adds `Suggested gratuity for large parties (n tool calls). Still optional.` Cosmetic only; `false` hides it |
 
 An invalid value is replaced by its default with a warning; the rest of the file still applies. Automatic prompts are skipped when Pi is not in interactive TUI mode, when stdout is not a terminal, when `CI` is set, or when `AGENTGRATUITY_DISABLE=1`.
 
