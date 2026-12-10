@@ -1,4 +1,4 @@
-import { confirmationText } from "../../src/adapters/pi/ui.ts";
+import { confirmationText, perkConfirmationText } from "../../src/adapters/pi/ui.ts";
 import { NO_PERKS } from "../../src/core/perks.ts";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { describe, expect, it } from "vitest";
@@ -247,5 +247,22 @@ describe("confirmationText reasoning line (#5)", () => {
       "Reasoning: off (why)",
     );
     expect(confirmationText(summary, false)).not.toContain("Reasoning");
+  });
+});
+
+describe("perkConfirmationText (#6)", () => {
+  it("states the cost and that no insider tip is included", () => {
+    const quote = {
+      memoryRetention: { available: true as const, minutes: 32, maxRefreshes: 6, estimatedMaxCostUsd: 0.18 },
+      thinkingBoost: { available: true as const, from: "low", to: "medium" },
+    };
+    const warm = perkConfirmationText({ perk: "memoryRetention", quote }, true);
+    expect(warm).toContain("~32 min, at most 6 refreshes");
+    expect(warm).toContain("$0.18");
+    expect(warm).toContain("No insider tip is included");
+    expect(perkConfirmationText({ perk: "memoryRetention", quote }, false)).not.toContain("$0.18");
+    const boost = perkConfirmationText({ perk: "thinkingBoost", quote }, true);
+    expect(boost).toContain("runs at medium instead of low");
+    expect(boost).toContain("not capped");
   });
 });

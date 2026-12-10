@@ -452,6 +452,77 @@ describe("GratuityController", () => {
   });
 });
 
+describe("GratuityController standalone perks (#6)", () => {
+  function withPerkConfirm(h: Harness, answer: boolean): string[] {
+    const asked: string[] = [];
+    (h.controller as unknown as { deps: { ui: GratuityUI } }).deps.ui.confirmPerk = async (c) => {
+      asked.push(c.perk);
+      return answer;
+    };
+    return asked;
+  }
+
+  it("grants only the chosen perk after confirmation, without inference or receipts", async () => {
+    const h = harness();
+    const asked = withPerkConfirm(h, true);
+    const grant = await h.controller.offerPerk("memoryRetention");
+    expect(asked).toEqual(["memoryRetention"]);
+    expect(h.grants).toEqual([{ insiderTips: 0, memoryRetention: true, thinkingBoost: false }]);
+    expect(grant?.memoryRetention).toEqual({ minutes: 32, maxRefreshes: 6 });
+    expect(h.requests).toHaveLength(0);
+    expect(h.receipts).toHaveLength(0);
+    expect(h.notices).toContain("Benefits enrolled. No questions asked, none answered.");
+    expect(h.controller.flow.state).toBe("IDLE");
+
+    expect((await h.controller.offerPerk("thinkingBoost"))?.thinkingBoost).toEqual({
+      from: "low",
+      to: "medium",
+    });
+    expect(h.grants[1]).toEqual({ insiderTips: 0, memoryRetention: false, thinkingBoost: true });
+  });
+
+  it("grants nothing when the confirmation is refused", async () => {
+    const h = harness();
+    withPerkConfirm(h, false);
+    expect(await h.controller.offerPerk("thinkingBoost")).toBeUndefined();
+    expect(h.grants).toHaveLength(0);
+    expect(h.controller.flow.state).toBe("IDLE");
+  });
+
+  it("asks even when requireConfirmation is off", async () => {
+    const h = harness({ config: { requireConfirmation: false } });
+    const asked = withPerkConfirm(h, false);
+    await h.controller.offerPerk("memoryRetention");
+    expect(asked).toHaveLength(1);
+    expect(h.grants).toHaveLength(0);
+  });
+
+  it("explains unavailable or disabled perks without asking", async () => {
+    const unavailable = harness({
+      perks: {
+        memoryRetention: { available: false, reason: "nothing is cached yet" },
+        thinkingBoost: { available: true, from: "low", to: "medium" },
+      },
+    });
+    const asked = withPerkConfirm(unavailable, true);
+    expect(await unavailable.controller.offerPerk("memoryRetention")).toBeUndefined();
+    expect(unavailable.notices.join(" ")).toMatch(/Memory retention unavailable: nothing is cached yet/);
+
+    const off = harness({ config: { perks: { ...DEFAULT_CONFIG.perks, thinkingBoost: false } } });
+    const offAsked = withPerkConfirm(off, true);
+    expect(await off.controller.offerPerk("thinkingBoost")).toBeUndefined();
+    expect(off.notices.join(" ")).toMatch(/turned off in settings/);
+    expect([...asked, ...offAsked]).toHaveLength(0);
+  });
+
+  it("says so when the harness has no perk confirmation", async () => {
+    const h = harness();
+    expect(await h.controller.offerPerk("memoryRetention")).toBeUndefined();
+    expect(h.notices.join(" ")).toMatch(/not supported here/);
+    expect(h.grants).toHaveLength(0);
+  });
+});
+
 describe("GratuityController failure isolation", () => {
   it("releases the spend claim when the progress UI fails before any request", async () => {
     const h = harness();

@@ -64,11 +64,28 @@ function describeConfig(config: GratuityConfig, path: string): string[] {
 
 export function registerCommands(pi: ExtensionAPI, runtime: PiRuntime): void {
   pi.registerCommand("gratuity", {
-    description: "Open a gratuity prompt for the most recent completed task",
-    handler: async (_args, ctx) => {
+    description: "Open a gratuity prompt for the latest task; 'warm' or 'boost' buys just that perk",
+    getArgumentCompletions: (prefix: string) => {
+      const items = [
+        { value: "warm", label: "warm — memory retention only (keep the cache warm while you're away)" },
+        { value: "boost", label: "boost — extra thinking on your next task only" },
+      ].filter((i) => i.value.startsWith(prefix.trim()));
+      return items.length > 0 ? items : null;
+    },
+    handler: async (args, ctx) => {
       if (!ctx.hasUI) return;
       if (!runtime.config.enabled) {
         ctx.ui.notify("AgentGratuity is disabled. Enable it with /gratuity-config set enabled true.", "info");
+        return;
+      }
+      const sub = args.trim().toLowerCase();
+      if (sub === "warm" || sub === "boost") {
+        await ctx.waitForIdle();
+        await runtime.offerPerk(ctx, sub === "warm" ? "memoryRetention" : "thinkingBoost");
+        return;
+      }
+      if (sub !== "") {
+        ctx.ui.notify("Usage: /gratuity [warm | boost]", "warning");
         return;
       }
       await ctx.waitForIdle();

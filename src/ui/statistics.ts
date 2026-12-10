@@ -64,6 +64,8 @@ export const HELP_LINES = [
   "AgentGratuity — Better service deserves better tokens.",
   "",
   "/gratuity            Open a gratuity prompt for the most recent completed task",
+  "/gratuity warm       Buy memory retention on its own (no insider tip)",
+  "/gratuity boost      Buy extra thinking on your next task on its own (no insider tip)",
   "/gratuity-stats      Lifetime gratuity statistics",
   "/gratuity-history    Recent receipts (optional count, default 10)",
   "/gratuity-receipt    Copy a receipt for sharing (1 = latest, the default)",
