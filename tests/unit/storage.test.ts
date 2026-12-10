@@ -76,6 +76,13 @@ describe("perk thresholds", () => {
     expect(bad.warnings.join(" ")).toMatch(/insiderTipReasoning/);
   });
 
+  it("validates autoPromptStyle", () => {
+    expect(validateConfig({ autoPromptStyle: "status" }).config.autoPromptStyle).toBe("status");
+    const bad = validateConfig({ autoPromptStyle: "popup" });
+    expect(bad.config.autoPromptStyle).toBe("modal");
+    expect(bad.warnings.join(" ")).toMatch(/"autoPromptStyle" must be "modal" or "status"/);
+  });
+
   it("never mutates the defaults", () => {
     validateConfig({ perks: { memoryRetention: false } });
     expect(DEFAULT_CONFIG.perks.memoryRetention).toBe(20);

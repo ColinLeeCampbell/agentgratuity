@@ -15,7 +15,7 @@ import { resolveReviewTarget } from "./inference.ts";
 import { registerLifecycle } from "./lifecycle.ts";
 import { PiPerks } from "./perks.ts";
 import { transcriptFromEntries } from "./transcript.ts";
-import { PiGratuityUI, receiptHeadline, themeStyle } from "./ui.ts";
+import { NUDGE_STATUS_KEY, PiGratuityUI, receiptHeadline, themeStyle } from "./ui.ts";
 
 export const RECEIPT_ENTRY_TYPE = "agentgratuity-receipt";
 /** Reactions that should stay visible (perk expiry, welcome back). Never sent to the model. */
@@ -88,6 +88,7 @@ export class PiRuntime {
         showReceipt: (receipt, outcome, presentation) =>
           this.ui().showReceipt(receipt, outcome, presentation),
         notify: (message, level) => this.ui().notify(message, level),
+        nudge: (offer) => this.ui().nudge(offer),
       },
       resolveTarget: () => {
         const ctx = this.flowCtx;
@@ -171,6 +172,15 @@ export class PiRuntime {
     return { ok: true };
   }
 
+  /** Remove the footer hint left by the "status" auto-prompt style. Never throws. */
+  clearNudge(ctx: ExtensionContext | undefined = this.lastCtx): void {
+    try {
+      if (ctx?.hasUI) ctx.ui.setStatus(NUDGE_STATUS_KEY, undefined);
+    } catch {
+      // Context went stale with the session; the footer goes with it.
+    }
+  }
+
   /** Start a gratuity flow with this context. Refuses quietly if a flow is already running. */
   async offer(
     ctx: ExtensionContext,
@@ -182,6 +192,8 @@ export class PiRuntime {
       return undefined;
     }
     this.flowCtx = ctx;
+    // A tip screen is opening, or a new hint replaces the old one.
+    this.clearNudge(ctx);
     const generation = this.generation;
     try {
       return await this.controller.offer(task, trigger);
@@ -225,6 +237,7 @@ export class PiRuntime {
   }
 
   onSessionShutdown(): void {
+    this.clearNudge();
     this.generation += 1;
     this.shutdown.abort(new Error("session shutdown"));
     this.perks.onShutdown();

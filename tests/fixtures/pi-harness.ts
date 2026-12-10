@@ -40,6 +40,8 @@ export interface Harness {
   notifications: string[];
   /** Latest status-line text per key (ctx.ui.setStatus). */
   statuses: Map<string, string | undefined>;
+  /** Every value ever set for a status key, in order. */
+  statusHistory(key: string): (string | undefined)[];
   tipScreens: TipSelector[];
   offers: Promise<unknown>[];
   /** Send a cache-warming decision through Pi's real extension runner, as its CacheWarmer does. */
@@ -68,6 +70,7 @@ function fakeUI(h: {
   script: UserScript;
   notifications: string[];
   statuses: Map<string, string | undefined>;
+  statusLog: [string, string | undefined][];
   tipScreens: TipSelector[];
 }): ExtensionUIContext {
   const fakeTui = { requestRender: () => {}, terminal: { rows: 40, columns: 100 } };
@@ -77,6 +80,7 @@ function fakeUI(h: {
     },
     setStatus: (key: string, text: string | undefined) => {
       h.statuses.set(key, text);
+      h.statusLog.push([key, text]);
     },
     confirm: async () => h.script.confirm.shift() ?? false,
     input: async () => h.script.input.shift(),
@@ -205,6 +209,7 @@ export async function createHarness(
     script,
     notifications: [] as string[],
     statuses: new Map<string, string | undefined>(),
+    statusLog: [] as [string, string | undefined][],
     tipScreens: [] as TipSelector[],
   };
   await session.bindExtensions(
@@ -222,6 +227,7 @@ export async function createHarness(
     script,
     notifications: h.notifications,
     statuses: h.statuses,
+    statusHistory: (key) => h.statusLog.filter(([k]) => k === key).map(([, v]) => v),
     tipScreens: h.tipScreens,
     cacheWarmingDecision: (action, warmCost = 0.01) => {
       const runner = (

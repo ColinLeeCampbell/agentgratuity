@@ -96,6 +96,11 @@ export interface GratuityUI {
     presentation: ReceiptPresentation,
   ): void;
   notify(message: string, level: "info" | "warning" | "error"): void;
+  /**
+   * Show a non-blocking hint that a tip is possible (autoPromptStyle "status"). Must not
+   * wait for input. When omitted, the "status" style falls back to the tip screen.
+   */
+  nudge?(offer: TipOffer): void;
 }
 
 export type ReviewTarget =
@@ -218,6 +223,11 @@ export class GratuityController {
       // An automatic prompt with every preset disabled is all friction and no service.
       // Manual /gratuity still opens, so a custom amount and the reasons stay reachable.
       if (trigger === "auto" && !offer.options.some((o) => o.feasible)) return undefined;
+      // Status style: hint and step aside. Nothing is recorded; /gratuity opens the tip screen.
+      if (trigger === "auto" && config.autoPromptStyle === "status" && ui.nudge) {
+        ui.nudge(offer);
+        return undefined;
+      }
 
       const plan = (selection: Exclude<GratuitySelection, { kind: "none" }>) =>
         this.planSelection(selection, basis, transcript, target.budgetModel, config);
